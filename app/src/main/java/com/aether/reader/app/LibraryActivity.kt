@@ -785,7 +785,21 @@ class LibraryActivity : Activity() {
         try {
             val booksDir = File(filesDir, "books").apply { mkdirs() }
             val guideFile = File(booksDir, "AetherSAGA_User_Guide.epub")
-            if (!guideFile.exists() || guideFile.length() == 0L || !app.prefs.isDefaultGuideInstalled) {
+            val bundledSize = try {
+                assets.open("books/AetherSAGA_User_Guide.epub").use { inp ->
+                    var total = 0L
+                    val buf = ByteArray(8192)
+                    while (true) {
+                        val r = inp.read(buf)
+                        if (r <= 0) break
+                        total += r
+                    }
+                    total
+                }
+            } catch (_: Throwable) { -1L }
+            val needsOverwrite = !guideFile.exists() || guideFile.length() == 0L ||
+                !app.prefs.isDefaultGuideInstalled || (bundledSize > 0L && guideFile.length() != bundledSize)
+            if (needsOverwrite) {
                 assets.open("books/AetherSAGA_User_Guide.epub").use { input ->
                     guideFile.outputStream().use { output ->
                         input.copyTo(output)
@@ -796,8 +810,16 @@ class LibraryActivity : Activity() {
                 val path = Containers.normalizePath(guideFile.absolutePath)
                 val existing = app.db.books().get(path)
                 if (existing != null) {
-                    if (existing.sizeBytes != guideFile.length()) {
-                        val updated = existing.copy(sizeBytes = guideFile.length())
+                    if (existing.sizeBytes != guideFile.length() || needsOverwrite) {
+                        val refreshedCover = try {
+                            Containers.open(path, this@LibraryActivity, hintFormat = com.aether.reader.engine.BookFormat.EPUB).use { c ->
+                                c.coverBytes()?.let { CoverCache(this@LibraryActivity).store(path, it) }
+                            }
+                        } catch (_: Throwable) { null }
+                        val updated = existing.copy(
+                            sizeBytes = guideFile.length(),
+                            coverPath = refreshedCover ?: existing.coverPath
+                        )
                         app.db.books().insertAll(listOf(updated))
                         app.prefs.isDefaultGuideInstalled = true
                         return@withContext updated
