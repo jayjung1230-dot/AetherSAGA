@@ -99,7 +99,9 @@ class DocumentPickerActivity : Activity() {
             arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")
         } else {
             arrayOf(
-                "application/epub+zip", "text/plain", "text/markdown", "application/pdf",
+                "application/epub+zip", "text/plain", "text/markdown", "text/html", "application/pdf",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "application/vnd.oasis.opendocument.text",
                 "application/x-cbz", "application/zip", "application/octet-stream"
             )
         }

@@ -96,7 +96,7 @@ class BookImageSpan(val bitmap: Bitmap) : ReplacementSpan() {
     }
 }
 
-enum class BookFormat { EPUB, TXT, PDF, MOBI, AZW3, CBZ, CBR, MD }
+enum class BookFormat { EPUB, TXT, PDF, MOBI, AZW3, CBZ, CBR, MD, DOCX, ODT, HTML }
 
 /**
  * Style rules extracted directly from the book file (EPUB CSS/HTML or TXT layout).
@@ -195,6 +195,7 @@ interface PagingEngine : Closeable {
     fun expandSelectionBySentence(range: TextRange, expandStart: Boolean): TextRange = range
     fun sentenceBoundsAt(xPx: Int, yPx: Int): List<RectF>? = null
     fun selectionBounds(range: TextRange): List<RectF>? = null
+    fun footnoteIdAt(xPx: Int, yPx: Int): String? = null
 
     fun setListener(listener: PagingListener?)
 }

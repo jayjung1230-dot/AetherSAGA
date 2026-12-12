@@ -25,7 +25,8 @@ import java.util.Locale
 object FolderPickerHelper {
 
     val BOOK_EXTENSIONS = setOf(
-        "epub", "pdf", "txt", "cbz", "cbr", "mobi", "azw", "azw3", "md", "markdown", "text", "zip", "fb2"
+        "epub", "pdf", "txt", "cbz", "cbr", "mobi", "azw", "azw3", "md", "markdown", "text", "zip", "fb2",
+        "docx", "odt", "html", "htm"
     )
     val FONT_EXTENSIONS = setOf("ttf", "otf", "woff", "woff2")
 
@@ -446,6 +447,8 @@ object FolderPickerHelper {
                         "pdf" -> "📕 "
                         "epub" -> "📘 "
                         "cbz", "cbr" -> "🎨 "
+                        "docx", "odt" -> "📝 "
+                        "html", "htm" -> "🌐 "
                         "ttf", "otf", "woff", "woff2" -> "🔤 "
                         else -> "📄 "
                     }

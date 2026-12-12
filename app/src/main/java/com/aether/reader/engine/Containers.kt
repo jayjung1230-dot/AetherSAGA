@@ -122,7 +122,10 @@ object Containers {
             "cbz", "cbr" -> return BookFormat.CBZ
             "mobi", "azw", "azw3", "prc" -> return BookFormat.MOBI
             "md", "markdown" -> return BookFormat.MD
-            "txt", "fb2", "log", "html", "htm" -> return BookFormat.TXT
+            "docx" -> return BookFormat.DOCX
+            "odt" -> return BookFormat.ODT
+            "html", "htm" -> return BookFormat.HTML
+            "txt", "fb2", "log" -> return BookFormat.TXT
         }
 
         // Check MIME type from ContentResolver if extension was absent in SAF URI
@@ -135,6 +138,9 @@ object Containers {
                     mime.contains("cbz") || mime.contains("cbr") || mime.contains("comicbook") -> return BookFormat.CBZ
                     mime.contains("mobi") || mime.contains("amazon.ebook") -> return BookFormat.MOBI
                     mime.contains("markdown") -> return BookFormat.MD
+                    mime.contains("wordprocessingml") -> return BookFormat.DOCX
+                    mime.contains("opendocument.text") -> return BookFormat.ODT
+                    mime.contains("text/html") || mime.contains("application/xhtml") -> return BookFormat.HTML
                     mime.startsWith("text/") -> return BookFormat.TXT
                 }
             }
@@ -152,6 +158,9 @@ object Containers {
             displayName.contains(".cbz", ignoreCase = true) || displayName.contains(".cbr", ignoreCase = true) -> BookFormat.CBZ
             displayName.contains(".mobi", ignoreCase = true) || displayName.contains(".azw", ignoreCase = true) -> BookFormat.MOBI
             displayName.contains(".md", ignoreCase = true) -> BookFormat.MD
+            displayName.contains(".docx", ignoreCase = true) -> BookFormat.DOCX
+            displayName.contains(".odt", ignoreCase = true) -> BookFormat.ODT
+            displayName.contains(".html", ignoreCase = true) || displayName.contains(".htm", ignoreCase = true) -> BookFormat.HTML
             cleanPath.startsWith("content://") -> BookFormat.TXT
             else -> null
         }
@@ -175,6 +184,14 @@ object Containers {
                 head[2] == 0x03.toByte() && head[3] == 0x04.toByte()) {
                 ZipFile(file).use { z ->
                     if (z.getEntry("META-INF/container.xml") != null) return BookFormat.EPUB
+                    if (z.getEntry("word/document.xml") != null) return BookFormat.DOCX
+                    if (z.getEntry("content.xml") != null) {
+                        val mimeEntry = z.getEntry("mimetype")
+                        if (mimeEntry != null) {
+                            val mimeStr = runCatching { z.getInputStream(mimeEntry).bufferedReader().use { it.readText() } }.getOrDefault("")
+                            if (mimeStr.contains("opendocument", ignoreCase = true)) return BookFormat.ODT
+                        }
+                    }
                     var hasOpfOrHtml = false
                     var hasImages = false
                     val entries = z.entries()
@@ -201,6 +218,7 @@ object Containers {
         val ext = file.extension.lowercase()
         return when (ext) {
             "md", "markdown" -> BookFormat.MD
+            "html", "htm" -> BookFormat.HTML
             else -> BookFormat.TXT
         }
     }
@@ -349,6 +367,13 @@ object Containers {
             } catch (_: Exception) {}
         }
 
+        val appPrefs = (context?.applicationContext as? com.aether.reader.App)?.prefs
+        val pdfMode = appPrefs?.pdfLayoutMode ?: "AUTO_CROP"
+        val pdfBoost = appPrefs?.pdfContrastBoost ?: false
+        val comicSplit = appPrefs?.comicSplitMode ?: "AUTO_SPLIT"
+        val comicDir = appPrefs?.comicDirection ?: "LTR"
+        val comicBoost = appPrefs?.comicContrastBoost ?: true
+
         // Zero-Copy ParcelFileDescriptor path for PDFs opened via SAF content:// URI
         if (fmt == BookFormat.PDF && cleanPath.startsWith("content://") && context != null) {
             try {
@@ -358,7 +383,7 @@ object Containers {
                     val rawName = hintTitle?.takeIf { it.isNotBlank() } ?: resolvedDisplayName.ifBlank {
                         try { URLDecoder.decode(uri.lastPathSegment ?: "Document.pdf", "UTF-8") } catch (_: Exception) { "Document.pdf" }
                     }.substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.')
-                    return PdfContainer(pfd, rawName)
+                    return PdfContainer(pfd, rawName, pdfMode, pdfBoost)
                 }
             } catch (_: Throwable) {
                 // Fall through to cached file copy if direct descriptor fails on specific cloud/SAF provider
@@ -404,16 +429,19 @@ object Containers {
                 BookFormat.PDF -> {
                     val f = File(actualPath)
                     val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                    PdfContainer(pfd, cleanTitle)
+                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoost)
                 }
-                BookFormat.CBZ, BookFormat.CBR -> CbzContainer(actualPath, cleanTitle)
+                BookFormat.CBZ, BookFormat.CBR -> CbzContainer(actualPath, cleanTitle, comicSplit, comicDir, comicBoost)
                 BookFormat.MOBI, BookFormat.AZW3 -> MobiContainer(actualPath, cleanTitle, enc)
                 BookFormat.MD -> TxtContainer(actualPath, true, enc, cleanTitle)
+                BookFormat.DOCX -> DocxContainer(actualPath, cleanTitle)
+                BookFormat.ODT -> OdtContainer(actualPath, cleanTitle)
+                BookFormat.HTML -> HtmlContainer(actualPath, cleanTitle)
                 else -> TxtContainer(actualPath, false, enc, cleanTitle)
             }
         } catch (e: Throwable) {
             // Ultimate resilience fallback: if an archive/container fails to parse as EPUB/MOBI, attempt safe text fallback if readable
-            if (fmt != BookFormat.PDF && fmt != BookFormat.CBZ && fmt != BookFormat.CBR) {
+            if (fmt !in listOf(BookFormat.PDF, BookFormat.CBZ, BookFormat.CBR, BookFormat.DOCX, BookFormat.ODT)) {
                 try {
                     TxtContainer(actualPath, false, enc, cleanTitle)
                 } catch (_: Throwable) {

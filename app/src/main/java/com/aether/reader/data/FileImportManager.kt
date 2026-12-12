@@ -114,6 +114,9 @@ class FileImportManager(
                             is com.aether.reader.engine.PdfContainer -> fmt = BookFormat.PDF
                             is com.aether.reader.engine.CbzContainer -> fmt = BookFormat.CBZ
                             is com.aether.reader.engine.MobiContainer -> fmt = BookFormat.MOBI
+                            is com.aether.reader.engine.DocxContainer -> fmt = BookFormat.DOCX
+                            is com.aether.reader.engine.OdtContainer -> fmt = BookFormat.ODT
+                            is com.aether.reader.engine.HtmlContainer -> fmt = BookFormat.HTML
                         }
                     }
                 } catch (_: Throwable) {}

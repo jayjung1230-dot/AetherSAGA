@@ -93,6 +93,10 @@ class Prefs(ctx: Context) {
     var comicSplitMode by str("comicSplitMode", "AUTO_SPLIT") // AUTO_SPLIT, FIT_WIDTH, FIT_HEIGHT
     var comicContrastBoost by bool("comicContrastBoost", true) // Gamma +2.0 and pencil line enhancement for E-Ink
 
+    // PDF Layout & E-Ink Contrast Settings
+    var pdfLayoutMode by str("pdfLayoutMode", "AUTO_CROP") // FIT_PAGE, AUTO_CROP, TWO_COLUMN, HALF_SPLIT
+    var pdfContrastBoost by bool("pdfContrastBoost", false) // High-contrast boost for scanned E-Ink PDFs
+
     // Display
     var boldness by int("boldness", 1)
     var refreshEvery by int("refreshEvery", 6)

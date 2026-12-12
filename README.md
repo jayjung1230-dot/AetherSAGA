@@ -66,6 +66,22 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
 
 ## 🌟 Highlighted Special Features
 
+### 📑 0-A. Pro PDF, Comic Spread, EPUB Table/Footnote, Office Formats & Offline StarDict Engine (Ver. 2.7)
+* **PDF Pro Layout & E-Ink Scan Booster (`PdfAndCbzContainers.kt`)**:
+  * **Auto Margin Crop (`AUTO_CROP`)**: 240px cached ink-bounds probe trims wasted white margins automatically on 6" E-Ink screens.
+  * **Half-Page (`HALF_SPLIT`) & 2-Column Academic (`TWO_COLUMN`) Slicing**: Splits tall or two-column papers into crisp virtual slices (Top/Bottom or 4-Quadrant) with strict `destClip` masking and single-pass `ColorMatrix` contrast boost / dark-mode inversion.
+* **CBZ / Comic Lazy Double-Page Spread Split (`ArchiveStreamManager.kt`)**:
+  * Uses `BitmapRegionDecoder` to decode only the active half of wide spreads (`w > h * 1.15f`), cutting RAM by 50% and doubling sharpness on 2GB E-Ink devices, with automatic RTL (Manga) / LTR (Comics) ordering.
+* **EPUB Native Tables & Single-Tap Inline Footnotes (`BookTableSpan.kt`)**:
+  * Zero-dependency Canvas `BookTableSpan` renders HTML `<table>` elements with proportional columns, 1.5px E-Ink borders, and automatic row chunking so tall tables never clip.
+  * `FootnoteLinkSpan` turns `<a href="#fn...">` markers into single-tap inline footnote popups (`InlineFootnoteResolver`) without intercepting margin page turns.
+* **Zero-Dependency `DOCX`, `ODT`, and `HTML`/`HTM` Support (`DocxAndHtmlContainers.kt`)**:
+  * Streams `word/document.xml` (DOCX) and `content.xml` (ODT) via `XmlPullParser` in 24KB chunks; `HtmlContainer` auto-detects UTF-8/CP949/BOM charsets and lazily parses 32KB block-aligned chunks with table preservation.
+* **Offline StarDict Dictionary (`features/dict/StarDictEngine.kt`)**:
+  * Pure-Kotlin `.ifo` / `.idx` / `.dict` / `.dict.dz` (dictzip Random-Access chunk seeking) engine with streaming sparse index (zero full-file heap allocation) and English/Korean stem/particle matching. Accessible in one tap from the E-Ink selection bar (`[📖 사전]`).
+* **E-Ink Zero-Drag Selection Bar & WebDAV 3-Way Highlight Sync**:
+  * Tap-to-extend sentence selection bar with cross-page continuation (`다음 페이지 이어선택 ⏭`), plus WebDAV automatic Whispersync with deduplicated 3-way highlight merging across devices.
+
 ### 🤖 0. E-Ink AI Complete Deactivation & LCD/OLED In-App Gemini 1.5 Flash REST API Integration [Beta Preview] (Ver. 2.6)
 * **Beta Feature Notice**:
   * The Gemini AI reading companion, in-app discussion, and cross-book serendipity synthesis are experimental **Beta features** designed exclusively for LCD/OLED devices with user-provided free Google Gemini API keys.

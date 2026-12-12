@@ -553,8 +553,17 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
         val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
         val isComic = (book?.format == "CBZ" || book?.format == "CBR" || path.endsWith(".cbz", true) || path.endsWith(".cbr", true))
+        val isPdf = (book?.format == "PDF" || path.endsWith(".pdf", true))
         if (isComic) {
             addQuickBtn(L10n.t("🎨 만화설정", "🎨 Manga")) { showComicSettingsDialog() }
+            addQuickBtn(L10n.t("☰ 목차", "☰ Contents")) { showTocAndNotesDialog() }
+            addQuickBtn(L10n.t("☀ 화면/회전", "☀ Screen")) { frontlightAndDisplaySheet() }
+            addQuickBtn(L10n.t("⚡ 보조도구", "⚡ Tools")) { showAdvancedFeaturesMenu() }
+            if (!isLcd) {
+                addQuickBtn(L10n.t("⟳ 잔상제거", "⟳ Refresh")) { perform(ReaderAction.FULL_REFRESH) }
+            }
+        } else if (isPdf) {
+            addQuickBtn(L10n.t("📄 PDF설정", "📄 PDF")) { showPdfSettingsDialog() }
             addQuickBtn(L10n.t("☰ 목차", "☰ Contents")) { showTocAndNotesDialog() }
             addQuickBtn(L10n.t("☀ 화면/회전", "☀ Screen")) { frontlightAndDisplaySheet() }
             addQuickBtn(L10n.t("⚡ 보조도구", "⚡ Tools")) { showAdvancedFeaturesMenu() }
@@ -846,6 +855,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             configureEngine()
             val w = view.width.coerceAtLeast(100)
             val vp = viewport()
+            val oldChapterCount = engine.chapters.size
             if (reopenContainer) {
                 val resolvedFmt = book?.format?.let { runCatching { BookFormat.valueOf(it) }.getOrNull() }
                     ?: Containers.formatOf(path, this@ReaderActivity)
@@ -854,7 +864,15 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             } else {
                 engine.relayout(typography(w), vp)
             }
-            val res = engine.goTo(targetLoc)
+            val effectiveLoc = if (reopenContainer && engine.isImageBased && oldChapterCount > 0 && engine.chapters.size != oldChapterCount) {
+                val newTotal = engine.chapters.size.coerceAtLeast(1)
+                val ratio = (targetLoc.chapterIndex.toFloat() / oldChapterCount.toFloat()).coerceIn(0f, 1f)
+                val mappedCh = (ratio * newTotal).toInt().coerceIn(0, newTotal - 1)
+                BookLocation(mappedCh, 0L, targetLoc.progress)
+            } else {
+                targetLoc
+            }
+            val res = engine.goTo(effectiveLoc)
             pendingRelayoutLoc = null
             showResult(res, 0)
             view.invalidate()
@@ -1032,6 +1050,25 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
         }
         val loc = engine.currentLocation()
+        if (!engine.isImageBased) {
+            val fnId = engine.footnoteIdAt(x.toInt(), y.toInt())
+            if (fnId != null) {
+                val notes = engine.footnotesForCurrentChapter()
+                val noteBody = notes[fnId] ?: notes.entries.firstOrNull { it.key.equals(fnId, ignoreCase = true) }?.value
+                if (!noteBody.isNullOrBlank()) {
+                    val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
+                    val isDark = app.prefs.dark && isLcd
+                    InlineFootnoteResolver.show(
+                        this,
+                        L10n.t("각주 ($fnId)", "Footnote ($fnId)"),
+                        noteBody,
+                        isDark,
+                        isLcd = isLcd
+                    )
+                    return true
+                }
+            }
+        }
         val pageHighlights = highlights.filter { it.chapter == loc.chapterIndex && it.kind == 0 }
         for (h in pageHighlights) {
             val rects = engine.selectionBounds(TextRange(h.chapter, h.startChar, h.endChar, h.quote))
@@ -1487,6 +1524,11 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             clearAllSelection()
             inputDialog(L10n.t("독서 메모 작성", "Write Reading Note"), multiline = true) { saveHighlight(cur, 0, it) }
         }
+        val dictBtn = makeActionChip(L10n.t("📖 사전", "📖 Dict")) {
+            val cur = currentSelectionRange ?: return@makeActionChip
+            clearAllSelection()
+            lookupInOfflineDict(cur.text)
+        }
         val moreBtn = makeActionChip(L10n.t("더보기 ⋯", "More ⋯")) {
             val cur = currentSelectionRange ?: return@makeActionChip
             crossPageSelectionActive = false
@@ -1496,11 +1538,12 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val cancelBtn = makeActionChip("✕") {
             clearAllSelection()
         }
-        row2.addView(solidBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
-        row2.addView(bgBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
-        row2.addView(noteBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(4) })
-        row2.addView(moreBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(4) })
-        row2.addView(cancelBtn, LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
+        row2.addView(solidBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(3) })
+        row2.addView(bgBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(3) })
+        row2.addView(noteBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(3) })
+        row2.addView(dictBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(3) })
+        row2.addView(moreBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(3) })
+        row2.addView(cancelBtn, LinearLayout.LayoutParams(dp(32), ViewGroup.LayoutParams.WRAP_CONTENT))
         bar.addView(row2, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         // Smart placement: dock at bottom unless selection is near the bottom third, then dock at top;
@@ -1527,6 +1570,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val optBg = L10n.t("하이라이트: 글자 배경색 (Background)", "Highlight: Background")
         val optNote = L10n.t("메모 추가 (Add Note)...", "Add Note...")
         val optGemini = L10n.t("✨ Gemini AI (Beta) 해석 & 토론", "✨ Gemini AI (Beta) Insights & Discussion")
+        val optDict = L10n.t("📖 오프라인 사전 검색 (StarDict)", "📖 Offline Dictionary (StarDict)")
         val optCopy = L10n.t("텍스트 복사 (Copy)", "Copy Text")
         val optFootnote = L10n.t("인라인 각주/미주 보기 (Footnote)", "View Footnote")
         val optShare = L10n.t("문장 공유하기 (이메일 · SNS)", "Share Quote (Email · SNS)")
@@ -1537,6 +1581,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         menuItems += optDotted
         menuItems += optBg
         menuItems += optNote
+        menuItems += optDict
         val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
         if (isLcd && app.prefs.geminiAiEnabled) {
             menuItems += optGemini
@@ -1554,6 +1599,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 optDotted -> saveHighlight(r, 1, "")
                 optBg -> saveHighlight(r, 2, "")
                 optNote -> inputDialog(L10n.t("독서 메모 작성", "Write Reading Note"), multiline = true) { saveHighlight(r, 0, it) }
+                optDict -> lookupInOfflineDict(r.text)
                 optGemini -> {
                     val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
                     val isDark = isLcd && (app.prefs.readingTheme == "DARK" || app.prefs.readingTheme == "OLED_BLACK")
@@ -2639,6 +2685,71 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         dlg.showWithOptimalWidth(this, enforceBalancedMargins = true)
     }
 
+    private fun lookupInOfflineDict(rawText: String) {
+        val word = com.aether.reader.features.dict.StarDictEngine.extractLookupWord(rawText)
+        val query = word.ifBlank { rawText.trim().take(24) }
+        scope.launch {
+            val (dictCount, entries) = withContext(Dispatchers.IO) {
+                com.aether.reader.features.dict.StarDictEngine.lookup(this@ReaderActivity, query)
+            }
+            if (isFinishing || isDestroyed) return@launch
+            val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
+            val isDark = app.prefs.dark && isLcd
+            com.aether.reader.features.dict.StarDictEngine.showDialog(
+                context = this@ReaderActivity,
+                initialQuery = query,
+                dictCount = dictCount,
+                entries = entries,
+                isDark = isDark,
+                isLcd = isLcd,
+                onRequery = { nextWord -> lookupInOfflineDict(nextWord) }
+            )
+        }
+    }
+
+    private fun showPdfSettingsDialog() {
+        val modeLabel = when (app.prefs.pdfLayoutMode) {
+            "AUTO_CROP" -> L10n.t("자동 여백 제거 (추천)", "Auto Margin Crop (Recommended)")
+            "HALF_SPLIT" -> L10n.t("상/하 2분할 확대 (6인치 E-Ink 추천)", "Half-Page Split (Top/Bottom)")
+            "TWO_COLUMN" -> L10n.t("2단 논문 4분할 (좌상→좌하→우상→우하)", "2-Column Academic (4-Quadrant)")
+            else -> L10n.t("원본 페이지 맞춤", "Fit Full Page")
+        }
+        val contrastLabel = if (app.prefs.pdfContrastBoost) {
+            L10n.t("켜짐 (스캔본 글자 진하게)", "On (Boost Scanned Text)")
+        } else {
+            L10n.t("꺼짐 (원본 대비)", "Off (Original)")
+        }
+
+        listDialog(L10n.t("📄 PDF 뷰어 최적화 설정", "📄 PDF Reader Settings"), listOf(
+            L10n.t("페이지 레이아웃: $modeLabel", "Layout Mode: $modeLabel"),
+            L10n.t("E-Ink 스캔 대비 강화: $contrastLabel", "E-Ink Contrast Boost: $contrastLabel")
+        )) { i ->
+            when (i) {
+                0 -> {
+                    listDialog(L10n.t("PDF 페이지 레이아웃 선택", "Select PDF Layout Mode"), listOf(
+                        L10n.t("자동 여백 제거 (빈 여백 자동 크롭)", "Auto Margin Crop"),
+                        L10n.t("상/하 2분할 확대 (작은 화면 최적화)", "Half-Page Split (Top / Bottom)"),
+                        L10n.t("2단 논문 4분할 (학술지·교재용)", "2-Column Paper (4-Quadrant)"),
+                        L10n.t("원본 페이지 전체 맞춤", "Fit Full Page")
+                    )) { m ->
+                        app.prefs.pdfLayoutMode = when (m) {
+                            0 -> "AUTO_CROP"
+                            1 -> "HALF_SPLIT"
+                            2 -> "TWO_COLUMN"
+                            else -> "FIT_PAGE"
+                        }
+                        relayoutNow(reopenContainer = true)
+                    }
+                }
+                1 -> {
+                    app.prefs.pdfContrastBoost = !app.prefs.pdfContrastBoost
+                    toast(L10n.t("PDF E-Ink 대비 강화: ${if (app.prefs.pdfContrastBoost) "켜짐" else "꺼짐"}", "PDF Contrast Boost: ${if (app.prefs.pdfContrastBoost) "On" else "Off"}"))
+                    relayoutNow(reopenContainer = true)
+                }
+            }
+        }
+    }
+
     private fun showComicSettingsDialog() {
         val dirLabel = when (app.prefs.comicDirection) {
             "RTL" -> L10n.t("우→좌 (일본 만화/Manga)", "Right to Left (Manga)")
@@ -2665,6 +2776,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                     )) { d ->
                         app.prefs.comicDirection = if (d == 0) "RTL" else "LTR"
                         toast(L10n.t("읽기 방향이 변경되었습니다: ${if (d == 0) "우→좌" else "좌→우"}", "Reading direction changed: ${if (d == 0) "RTL" else "LTR"}"))
+                        relayoutNow(reopenContainer = true)
                     }
                 }
                 1 -> {
@@ -2678,13 +2790,13 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                             1 -> "FIT_WIDTH"
                             else -> "FIT_HEIGHT"
                         }
-                        relayoutNow()
+                        relayoutNow(reopenContainer = true)
                     }
                 }
                 2 -> {
                     app.prefs.comicContrastBoost = !app.prefs.comicContrastBoost
                     toast(L10n.t("E-Ink 선명화 대비 필터: ${if (app.prefs.comicContrastBoost) "켜짐" else "꺼짐"}", "E-Ink Contrast Filter: ${if (app.prefs.comicContrastBoost) "On" else "Off"}"))
-                    relayoutNow()
+                    relayoutNow(reopenContainer = true)
                 }
             }
         }
@@ -4572,17 +4684,70 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }, 8000L)
     }
 
+    @Volatile private var remotePullCompleted = false
+
     private fun pullRemotePosition(b: BookEntity?) {
-        val c = app.sync.client() ?: return
+        val c = app.sync.client()
+        if (c == null) {
+            remotePullCompleted = true
+            return
+        }
         scope.launch(Dispatchers.IO) {
-            val s = c.get(remoteName()) ?: c.get("aetherreader_pos_" + md5(path) + ".json") ?: return@launch
             try {
+                val s = c.get(remoteName()) ?: c.get("aetherreader_pos_" + md5(path) + ".json") ?: return@launch
                 val j = JSONObject(s)
+                // 3-way merge remote highlights without duplicates
+                val remoteHls = j.optJSONArray("highlights")
+                if (remoteHls != null && remoteHls.length() > 0) {
+                    val existing = app.db.highlights().forBook(path)
+                    val existingKeys = existing.map { "${it.chapter}:${it.startChar}:${it.endChar}:${it.kind}" }.toHashSet()
+                    var mergedCount = 0
+                    for (idx in 0 until remoteHls.length()) {
+                        val o = remoteHls.optJSONObject(idx) ?: continue
+                        val chH = o.optInt("chapter", -1)
+                        val sC = o.optLong("startChar", -1L)
+                        val eC = o.optLong("endChar", -1L)
+                        val kindH = o.optInt("kind", 0)
+                        if (chH < 0 || sC < 0L || eC <= sC) continue
+                        val key = "$chH:$sC:$eC:$kindH"
+                        if (existingKeys.add(key)) {
+                            app.db.highlights().insert(
+                                HighlightEntity(
+                                    bookPath = path,
+                                    kind = kindH,
+                                    chapter = chH,
+                                    startChar = sC,
+                                    endChar = eC,
+                                    quote = o.optString("quote", ""),
+                                    note = o.optString("note", ""),
+                                    style = o.optInt("style", 0),
+                                    colorTag = o.optInt("colorTag", 0),
+                                    progress = o.optDouble("progress", 0.0).toFloat(),
+                                    chapterTitle = o.optString("chapterTitle", ""),
+                                    createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                                    bookTitle = book?.title ?: "",
+                                    bookAuthor = book?.author ?: ""
+                                )
+                            )
+                            mergedCount++
+                        }
+                    }
+                    if (mergedCount > 0) {
+                        val updatedList = app.db.highlights().forBook(path)
+                        withContext(Dispatchers.Main) {
+                            if (!isFinishing && !isDestroyed) {
+                                highlights = updatedList
+                                if (opened) showResult(engine.refreshCurrent(), 0)
+                            }
+                        }
+                    }
+                }
                 val upd = j.getLong("updatedAt")
                 val ch = j.getInt("chapter"); val off = j.getLong("char")
                 val local = b?.lastRead ?: 0L
                 if (upd > local && (ch != (b?.chapter ?: 0) || abs(off - (b?.charOffset ?: 0L)) > 2000)) {
                     withContext(Dispatchers.Main) {
+                        if (isFinishing || isDestroyed) return@withContext
                         val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
                         val device = j.optString("device", "외부 기기")
                         val pct = (j.getDouble("progress") * 100).toInt()
@@ -4599,7 +4764,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                         }
                     }
                 }
-            } catch (_: Exception) { }
+            } catch (_: Exception) {
+            } finally {
+                remotePullCompleted = true
+            }
         }
     }
 
@@ -4636,9 +4804,27 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 app.recordBookCompleted(path, bTitle, bAuthor, now)
             }
         }
-        if (app.sync.client() != null) {
+        if (app.sync.client() != null && remotePullCompleted) {
+            val localHls = highlights.sortedBy { it.createdAt }.takeLast(500)
+            val hlArr = org.json.JSONArray()
+            for (h in localHls) {
+                hlArr.put(
+                    JSONObject()
+                        .put("chapter", h.chapter)
+                        .put("startChar", h.startChar)
+                        .put("endChar", h.endChar)
+                        .put("quote", h.quote.take(500))
+                        .put("note", h.note.take(500))
+                        .put("style", h.style)
+                        .put("colorTag", h.colorTag)
+                        .put("progress", h.progress.toDouble())
+                        .put("chapterTitle", h.chapterTitle.take(120))
+                        .put("kind", h.kind)
+                        .put("createdAt", h.createdAt)
+                )
+            }
             val j = JSONObject().put("chapter", loc.chapterIndex).put("char", loc.charOffset).put("progress", loc.progress.toDouble())
-                .put("updatedAt", now).put("device", Build.MODEL)
+                .put("updatedAt", now).put("device", Build.MODEL).put("highlights", hlArr)
             app.sync.enqueue(remoteName(), j.toString(), "application/json")
         }
     }

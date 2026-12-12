@@ -213,6 +213,16 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             val extraGap = if (isParaEnd) paraGapPx else 0
 
             if (text is android.text.Spanned) {
+                val tblSpans = text.getSpans(start, end, BookTableSpan::class.java)
+                if (tblSpans != null && tblSpans.isNotEmpty()) {
+                    val maxH = tblSpans.maxOf { it.totalHeightPx }
+                    val padV = 12
+                    fm.ascent = -(maxH + padV)
+                    fm.top = -(maxH + padV)
+                    fm.descent = padV + extraGap
+                    fm.bottom = padV + extraGap
+                    return
+                }
                 val imgSpans = text.getSpans(start, end, BookImageSpan::class.java)
                 if (imgSpans != null && imgSpans.any { !it.isInline }) {
                     val maxH = imgSpans.filter { !it.isInline }.maxOf { it.drawH }
@@ -249,13 +259,19 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             DropCapsFormatter.apply(sb)
         }
 
-        // Configure embedded EPUB images to fit current column width and page height
+        // Configure embedded EPUB images and tables to fit current column width and page height
         val imgSpans = sb.getSpans(0, sb.length, BookImageSpan::class.java)
         if (imgSpans != null && imgSpans.isNotEmpty()) {
             val maxImgH = (textH * 0.82f).toInt().coerceAtLeast(80)
             val inlineImgH = (paint.textSize * 1.1f).toInt().coerceAtLeast(12)
             for (img in imgSpans) {
                 img.configureViewport(colW, maxImgH, inlineImgH)
+            }
+        }
+        val tblSpans = sb.getSpans(0, sb.length, BookTableSpan::class.java)
+        if (tblSpans != null && tblSpans.isNotEmpty()) {
+            for (tbl in tblSpans) {
+                tbl.configureViewport(colW, paint)
             }
         }
 
@@ -1346,6 +1362,29 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         val text = lay.text
         val range = DropCapsFormatter.findSentenceRange(text, off) ?: return null
         return TextRange(lay.chapter, range.start.toLong(), range.end.toLong(), text.subSequence(range.start, range.end).toString().trim())
+    }
+
+    override fun footnoteIdAt(xPx: Int, yPx: Int): String? {
+        if (isImageBased) return null
+        val (lay, off) = offsetAt(xPx, yPx) ?: return null
+        val sp = lay.text as? android.text.Spanned ?: return null
+        val s = (off - 2).coerceAtLeast(0)
+        val e = (off + 2).coerceAtMost(sp.length)
+        if (s >= e) return null
+        val spans = sp.getSpans(s, e, FootnoteLinkSpan::class.java) ?: return null
+        val slopPx = ((viewport?.dpi ?: 160) / 160f * 14f).coerceAtLeast(12f)
+        for (fnSpan in spans) {
+            val st = sp.getSpanStart(fnSpan)
+            val en = sp.getSpanEnd(fnSpan)
+            if (st < 0 || en <= st) continue
+            val rects = selectionBounds(TextRange(lay.chapter, st.toLong(), en.toLong(), "")) ?: continue
+            val hit = rects.any { r ->
+                xPx >= (r.left - slopPx) && xPx <= (r.right + slopPx) &&
+                    yPx >= (r.top - slopPx) && yPx <= (r.bottom + slopPx)
+            }
+            if (hit) return fnSpan.noteId
+        }
+        return null
     }
 
     override fun extendSelection(range: TextRange, toXPx: Int, toYPx: Int): TextRange {

@@ -1,5 +1,34 @@
 # Aether SAGA – Release Notes
 
+## [Ver. 2.7] - 2026-12-13
+*Pro PDF Auto-Crop / 2-Column / Half-Split & E-Ink Contrast Boost, CBZ BitmapRegionDecoder Double-Page Spread Split, EPUB Native Tables & Single-Tap Footnotes, Zero-Dependency DOCX/ODT/HTML Containers, Offline StarDict Dictionary & WebDAV 3-Way Highlight Sync*
+
+---
+
+### 🌟 Ver. 2.7 개요 (Overview)
+**Aether SAGA Ver. 2.7**은 무의존성 초경량(~2.3MB) 철학을 그대로 유지하면서도 **PDF·만화·EPUB·오피스 문서 렌더링 엔진**과 **오프라인 사전·클라우드 동기화**를 전문 e-book 리더 수준으로 대폭 업그레이드한 릴리즈입니다.
+
+1. **PDF 프로 레이아웃 & E-Ink 스캔 대비 강화 (`PdfAndCbzContainers.kt`, `ReaderActivity.kt`)**:
+   - **자동 여백 제거 (`AUTO_CROP`)**: 240px 경량 프로브 + `LruCache`로 페이지 여백을 자동 검출해 6인치 E-Ink 화면에서도 본문을 최대 크기로 확대.
+   - **상/하 2분할 (`HALF_SPLIT`) & 2단 논문 4분할 (`TWO_COLUMN`)**: 학술 논문·교재 PDF를 좌상→좌하→우상→우하 순서의 가상 슬라이스로 자동 분할.
+   - **`destClip` 마스킹 및 단일 패스 `ColorMatrix`**: 인접 단/여백 번짐을 원천 차단하고, 스캔본 글자 대비 강화(`contrastBoost`)와 다크 모드 반전을 단일 패스로 처리하여 2GB RAM 기기 메모리 부하 최소화.
+2. **CBZ/PDF 만화 양면 자동 분할 (`ArchiveStreamManager.kt`, `PdfAndCbzContainers.kt`)**:
+   - `BitmapRegionDecoder` 기반으로 가로형 양면 스프레드(`w > h * 1.15f`)를 필요한 절반만 영역 디코딩하여 RAM 사용량 50% 절감 및 2배 선명도 확보.
+   - 우→좌(일본 만화 RTL) / 좌→우(서구·웹툰 LTR) 방향에 맞춘 자동 순서 정렬 및 PDF 스캔 만화 양면 분할 지원.
+3. **EPUB 네이티브 표 렌더링 & 인라인 각주 원탭 팝업 (`BookTableSpan.kt`, `EpubContainer.kt`, `PagingEngineImpl.kt`)**:
+   - 외부 WebView 없이 순수 Canvas `BookTableSpan`으로 HTML `<table>`을 비례 열 너비와 E-Ink 1.5px 테두리로 렌더링하며, 긴 표는 헤더를 반복해 자동 분할(청킹)하여 페이지 잘림 방지.
+   - `<a href="#fn...">` 각주 링크에 `FootnoteLinkSpan`을 부여하여 본문 원탭 시 즉시 `InlineFootnoteResolver` 팝업 표출 (실제 글자 영역 바운딩 검사로 빈 여백 페이지 넘김 오동작 차단).
+4. **무의존성 `DOCX` / `ODT` / `HTML` 포맷 정식 지원 (`DocxAndHtmlContainers.kt`, `Containers.kt`)**:
+   - `ZipFile` + `XmlPullParser` 스트리밍 기반 Word(`.docx`)·OpenDocument(`.odt`) 컨테이너 및 UTF-8/CP949/BOM 자동 감지 + 32KB 블록 청킹 지연 파싱 `HtmlContainer` 추가.
+5. **오프라인 StarDict 사전 엔진 (`features/dict/StarDictEngine.kt`)**:
+   - `.ifo` / `.idx` / `.dict` / `.dict.dz`(dictzip RA 청크 랜덤 액세스) 무의존성 오프라인 사전 엔진 구현.
+   - 64개 단위 스트리밍 희소 인덱스(`BufferedInputStream`)로 대용량 사전도 OOM 없이 15ms 이내 조회, 영문 굴절어/한글 조사 자동 매칭 및 E-Ink 선택 바 `[📖 사전]` 원탭 조회 지원.
+6. **E-Ink 무드래그 문장 선택 바·이어선택 & WebDAV 하이라이트 3-Way 병합**:
+   - E-Ink 전용 `[◀ 앞문장]` / `[뒷문장 ▶]` / `[다음 페이지 이어선택 ⏭]` 선택 바 및 영구 `CoverCache` 자가 복구, 서재 2줄 제목 정렬 보강.
+   - WebDAV 독서 위치 동기화 시 원격 하이라이트 중복 제거 3-Way 병합 및 초기 풀 완료 전 덮어쓰기 방지 게이트 적용.
+
+---
+
 ## [Ver. 2.6] - 2026-11-13
 *E-Ink Hardware AI Complete Deactivation, LCD/OLED In-App Gemini 1.5 Flash REST API Integration, Hourglass (⏳) Activity Indicator, 1-Click 1080p Social Discussion Card Synthesizer & Overhauled User Guide with Realistic Operational Visuals*
 

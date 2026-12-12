@@ -18,19 +18,24 @@
 
 ```
 app/            UI (Activities, Compose-free Views), ViewModels, DI wiring (manual, no Hilt)
- ├ presentation/  ReaderViewModel, LibraryViewModel, overlays (frontlight gesture, touch zones, 3D page curl)
+ ├ presentation/  ReaderViewModel, LibraryViewModel, overlays (frontlight gesture, touch zones)
  └ features/      Modular Single-Responsibility Feature Packages:
+    ├ dict/         StarDictEngine (Zero-dependency offline .ifo/.idx/.dict/.dict.dz RA engine)
     ├ gemini/       GeminiApiClient (Direct HTTPS REST), DiscussionCardSynthesizer (1080p SNS Card)
     ├ memo/         CrossBookSerendipityEngine, EvolutionTimelineEngine, KnowledgeGraphEngine, AdvancedMemoShareDialogs
     ├ stats/        StatsCardRenderer (Canvas Infographic Generator)
-    ├ share/        QuoteCardRenderer, HighlightsZipExporter, DirectEmailSender
-    ├ sync/         WebDavSyncManager (Remote Sync & Self-Healing Queue)
+    ├ share/        QuoteCardRenderer, HighlightsZipExporter, DirectEmailSender, AndroidShareHelper
+    ├ sync/         WebDavSyncManager (Remote Whispersync, 3-Way Highlight Merge & Offline Queue)
     └ tts/          TtsEngineController (Streaming Multi-Speaker TTS)
 domain/         Pure Kotlin: UseCases, models, repository interfaces, DisplayStrategy contracts
-data/           Room DB, SAF/File scanner, WebDAV client, settings (SharedPreferences/proto-less)
-engine/         Kotlin facade over JNI: PagingEngine, BitmapPool
-native/ (C++)   libaether.so: container readers (EPUB/ZIP, TXT, MOBI), layout, FreeType glyph raster, MuPDF (PDF)
-platform/       DisplayProfileManager, KeyEventDispatcher, FrontlightController, PowerManager hooks
+data/           Room DB, SAF/File scanner, Persistent CoverCache, settings (Prefs)
+engine/         Modular zero-dependency reader containers & paging:
+                Containers (router/sniffer), EpubContainer, BookTableSpan (tables & FootnoteLinkSpan),
+                PdfAndCbzContainers (PDF auto-crop/2-col/half-split & CBZ spread split),
+                DocxAndHtmlContainers (DOCX/ODT/HTML), MobiContainer, TxtContainer,
+                PagingEngineImpl, ReaderMode
+comic/          ArchiveStreamManager (BitmapRegionDecoder region split), SubsampledBitmapDecoder
+platform/       DisplayProfileManager, KeyEventDispatcher, FrontlightHost/FrontlightController, PowerManager hooks
 ```
 
 Dependency rule: `app → domain ← data`, `engine`/`platform` implement domain interfaces. Domain has no Android imports.

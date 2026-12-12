@@ -501,6 +501,10 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
         }
         footnoteCache[index] = notes
 
+        // Extract HTML tables into placeholder markers and tag footnote links before Html.fromHtml
+        val (htmlWithTables, extractedTables) = EpubBlockHelper.extractTables(html)
+        html = EpubBlockHelper.markFootnoteLinks(htmlWithTables, notes.keys)
+
         val decodedBitmaps = HashMap<String, Bitmap>()
         val spanned: CharSequence = try {
             val getter = Html.ImageGetter { src ->
@@ -535,17 +539,24 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
             }
 
             // Strip all spans that shift vertical baseline or change font family/size mid-line
-            // (SubscriptSpan, SuperscriptSpan, TypefaceSpan, RelativeSizeSpan, AbsoluteSizeSpan, ParagraphStyles, etc.)
+            // (SubscriptSpan, SuperscriptSpan, TypefaceSpan, RelativeSizeSpan, AbsoluteSizeSpan, etc.)
             val allSpans = ssb.getSpans(0, ssb.length, Any::class.java)
             for (span in allSpans) {
                 when (span) {
                     is BookImageSpan,
+                    is BookTableSpan,
+                    is FootnoteLinkSpan,
                     is android.text.style.StyleSpan,
                     is android.text.style.UnderlineSpan,
-                    is android.text.style.StrikethroughSpan -> { /* keep safe inline styles & images */ }
+                    is android.text.style.StrikethroughSpan,
+                    is android.text.style.AlignmentSpan,
+                    is android.text.style.LeadingMarginSpan -> { /* keep safe inline/block styles, tables & images */ }
                     else -> ssb.removeSpan(span)
                 }
             }
+
+            // Re-attach extracted BookTableSpans and FootnoteLinkSpans from placeholders
+            EpubBlockHelper.applyExtractedSpans(ssb, extractedTables)
 
             // Ensure block-level BookImageSpans sit on their own dedicated line (\n\uFFFC\n)
             val bookImages = ssb.getSpans(0, ssb.length, BookImageSpan::class.java)
@@ -568,7 +579,8 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
             while (i >= 0) {
                 if (ssb[i] == '\uFFFC') {
                     val hasBookImg = ssb.getSpans(i, i + 1, BookImageSpan::class.java).isNotEmpty()
-                    if (!hasBookImg) {
+                    val hasTable = ssb.getSpans(i, i + 1, BookTableSpan::class.java).isNotEmpty()
+                    if (!hasBookImg && !hasTable) {
                         ssb.delete(i, i + 1)
                     }
                 }
