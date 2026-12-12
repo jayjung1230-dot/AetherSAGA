@@ -2426,7 +2426,7 @@ class LibraryActivity : Activity() {
         override fun getView(p: Int, cv: View?, parent: ViewGroup): View {
             val card = (cv as? LinearLayout) ?: LinearLayout(this@LibraryActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER_HORIZONTAL
+                gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 setPadding(dp(4), dp(4), dp(4), dp(8))
 
                 val coverFrame = RelativeLayout(context).apply {
@@ -2509,19 +2509,21 @@ class LibraryActivity : Activity() {
                 val titleView = TextView(context).apply {
                     id = View.generateViewId()
                     setTextColor(inkCol)
+                    minLines = 2
                     maxLines = 2
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     textSize = 13.5f
                     typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                     setPadding(dp(2), dp(6), dp(2), dp(2))
                     setLineSpacing(0f, 1.15f)
-                    gravity = Gravity.CENTER_HORIZONTAL
+                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
                 }
                 addView(titleView, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
                 val authorView = TextView(context).apply {
                     id = View.generateViewId()
                     setTextColor(mutedCol)
+                    minLines = 1
                     maxLines = 1
                     ellipsize = android.text.TextUtils.TruncateAt.END
                     textSize = 11.5f
@@ -2596,12 +2598,27 @@ class LibraryActivity : Activity() {
             if (cachedBmp != null) {
                 iv.setImageBitmap(cachedBmp)
             } else if (hasValidCoverPath && coverPath != null) {
-                // Lightweight placeholder while real cover decodes on IO (avoids double-caching default bitmap)
+                // Lightweight placeholder while real cover decodes (or self-heals from book file if cache was trimmed)
                 iv.setImageDrawable(null)
                 val reqW = dp(120)
                 val reqH = dp(175)
                 scope.launch(Dispatchers.IO) {
-                    val decoded = decodeSampledBitmap(coverPath, reqW, reqH)
+                    var decoded = decodeSampledBitmap(coverPath, reqW, reqH)
+                    if (decoded == null) {
+                        // Self-heal missing cover thumbnail (e.g. after OS cache trim) directly from the book file
+                        val regeneratedPath = try {
+                            Containers.open(item.path, this@LibraryActivity).use { c ->
+                                c.coverBytes()?.let { bytes -> app.covers.store(item.path, bytes) }
+                            }
+                        } catch (_: Throwable) { null }
+                        if (regeneratedPath != null) {
+                            try { app.db.books().updateMeta(item.path, item.title, item.author, regeneratedPath) } catch (_: Throwable) {}
+                            decoded = decodeSampledBitmap(regeneratedPath, reqW, reqH)
+                            if (decoded != null) {
+                                thumbCache.put(regeneratedPath, decoded)
+                            }
+                        }
+                    }
                     if (decoded != null) {
                         thumbCache.put(coverPath, decoded)
                         withContext(Dispatchers.Main) {
@@ -2628,7 +2645,11 @@ class LibraryActivity : Activity() {
                 iv.setImageBitmap(defaultCover)
             }
 
-            iv.background = cardDrawable(Color.TRANSPARENT, 4, if (isSelectMode && isSelected) ReaderTheme.ACCENT_CHARCOAL else borderCol)
+            iv.background = cardDrawable(
+                if (isDark) ReaderTheme.DARK_CARD else ReaderTheme.EINK_CARD_BG,
+                4,
+                if (isSelectMode && isSelected) ReaderTheme.ACCENT_CHARCOAL else borderCol
+            )
 
             return card
         }

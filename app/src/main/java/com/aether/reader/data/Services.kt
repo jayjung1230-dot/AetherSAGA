@@ -83,11 +83,10 @@ import javax.net.ssl.SSLSocketFactory
 fun md5(s: String): String =
     MessageDigest.getInstance("MD5").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }
 
-/** Grayscale WebP thumbnails, stored on the external SD card cache dir (falls back to internal). */
+/** Grayscale WebP thumbnails, stored persistently in internal filesDir/covers (never wiped by cache trimming). */
 class CoverCache(private val ctx: Context) {
     private val dir: File by lazy {
-        val d = ctx.externalCacheDirs.filterNotNull().lastOrNull() ?: ctx.cacheDir
-        File(d, "covers").apply { mkdirs() }
+        File(ctx.filesDir, "covers").apply { mkdirs() }
     }
 
     fun store(bookPath: String, bytes: ByteArray): String? = try {
