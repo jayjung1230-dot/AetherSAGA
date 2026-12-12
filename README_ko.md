@@ -1,13 +1,13 @@
 # Aether SAGA (에테르 사가) - journeys through endless stories
 
 > 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.7` (2026. 12. 13 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
-> 🏷️ **키워드 / 검색 태그:** `ebook` • `e book` • `e-book` • `e-ink` • `reader` • `viewer` • `전자책` • `리더기` • `뷰어`  
-> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED) 기기를 위한 초경량·고성능 전자책/만화 뷰어**  
+> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `docx` • `stardict` • `전자책` • `리더기` • `뷰어`  
+> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~2.2MB) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
 > *"Aether SAGA, journeys through endless stories"*
 
-**Aether SAGA**는 전자종이(흑백/컬러 E-Ink) 리더기와 안드로이드 스마트폰·태블릿·폴더블(폴더블·클램셸 디스플레이 등 LCD/OLED) 환경 모두에서 **극도의 반응 속도, 메모리 효율성, 최적의 배터리 수명, 방해 없는 독서 공간**을 제공하기 위해 설계된 네이티브 안드로이드 전자책 리더입니다.
+**Aether SAGA**는 전자종이(흑백/컬러 E-Ink) 리더기와 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED) 환경 모두에서 **극도의 반응 속도, 2GB RAM 메모리 효율성, 최적의 배터리 수명, 방해 없는 독서 공간**을 제공하기 위해 설계된 네이티브 안드로이드 전자책 리더입니다.
 
-무거운 서드파티 라이브러리(Compose, Hilt, Glide/Coil, Retrofit/OkHttp, AppCompat 등)를 완전히 배제하고, **순수 Android 프레임워크 뷰와 경량 Kotlin 코루틴, Room DB**만을 사용하여 초경량 패키지를 유지하면서도 하드웨어 맞춤형 고급 독서 기능을 제공합니다.
+무거운 서드파티 라이브러리(Compose, Hilt, Glide/Coil, Retrofit/OkHttp, AppCompat, WebView/MuPDF 등)를 완전히 배제하고 **순수 Android 프레임워크 뷰와 경량 Kotlin 코루틴, Room DB**만을 사용하면서도, **PDF 자동 여백 제거·상하 2분할·2단 논문 4분할**, **CBZ 양면 자동 분할(`BitmapRegionDecoder`)**, **EPUB 네이티브 표 렌더링 및 각주 원탭 팝업**, **무의존성 DOCX·ODT·HTML 지원**, **오프라인 StarDict 사전**, **E-Ink 무드래그 다음 페이지 이어선택**, **WebDAV 독서 위치·하이라이트 3-Way 자동 병합**까지 제공합니다.
 
 > [!IMPORTANT]
 > ### ⚠️ Gemini AI 연관 기능 안내 (Beta Preview)

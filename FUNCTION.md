@@ -1,14 +1,14 @@
 # Aether SAGA (에테르 사가) - 기능 명세 및 법적·마켓 컴플라이언스 분석서 (FUNCTION.md)
 
-> **앱 버전:** `Ver. 2.6` (공식 릴리즈) | **문서 버전:** v2.6  
-> **기준 일자:** 2026년 11월 13일  
+> **앱 버전:** `Ver. 2.7` (공식 릴리즈) | **문서 버전:** v2.7  
+> **기준 일자:** 2026년 12월 13일  
 > **대상 애플리케이션:** Aether SAGA (*journeys through endless stories*)  
 > **관련 문서:** [RELEASE_NOTES.md](./RELEASE_NOTES.md), [README.md](./README.md), [ARCHITECTURE.md](./ARCHITECTURE.md)  
 > **작성 목적:** 안드로이드 앱 마켓 및 글로벌 앱 마켓 출시 전 법적 리스크 사전 점검, 타사 전자책 앱과의 복제/표절 논쟁(Copycat Dispute) 원천 차단, 특허권·상표권·저작권 및 오픈소스 라이선스 클리어런스(Clearance) 확보를 위한 종합 기술 분석 보고서.
 
 ---
 
-## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표 (Ver. 2.6)
+## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표 (Ver. 2.7)
 
 | 구분 항목 | 전자종이 단말기 (흑백 / 컬러 E-Ink) | 스마트폰 · 태블릿 · 폴더블 (LCD / OLED) |
 | :--- | :--- | :--- |
@@ -66,6 +66,12 @@
    - 3.34. 독서 통계 리포트 "현재 읽고 있는 책" 인포그래픽 수록 시스템 (Currently Reading Books Stats Infographic)
    - 3.35. 기능 모듈화 아키텍처 (Feature-Based Modular Architecture: com.aether.reader.features.*)
    - 3.36. 속도 및 메모리 안정성 최적화 시스템 (Zero-I/O Tab Switching, Bounded LRU & Thread-Safe Engine)
+   - 3.37. PDF 프로 레이아웃 엔진 (자동 여백 제거·상하 2분할·2단 논문 4분할 & 동적 스캔 대비 강화)
+   - 3.38. CBZ/PDF 만화 양면 자동 분할 (`BitmapRegionDecoder` 영역 디코딩)
+   - 3.39. EPUB 네이티브 Canvas 표 렌더링 (`BookTableSpan`) & 각주 원탭 팝업 (`FootnoteLinkSpan`)
+   - 3.40. 무의존성 오피스·웹 문서 지원 (`DOCX` / `ODT` / `HTML`)
+   - 3.41. 오프라인 StarDict 사전 엔진 (`StarDictEngine`, `.ifo`/`.idx`/`.dict`/`.dict.dz`)
+   - 3.42. E-Ink 무드래그 문장 선택 바·다음 페이지 이어선택 & WebDAV 하이라이트 3-Way 병합
 4. [특허권(Patent) 침해 여부 분석](#4-특허권patent-침해-여부-분석)
 5. [상표권(Trademark) 및 부정경쟁방지법 검토](#5-상표권trademark-및-부정경쟁방지법-검토)
 6. [타사 앱 복제 논쟁(Copycat Dispute) 회피 근거](#6-타사-앱-복제-논쟁copycat-dispute-회피-근거)
@@ -756,6 +762,55 @@ Aether SAGA는 타사 리더 앱(타사 전자책 뷰어 앱)의 오픈소스 �
   - **BitmapPool 멀티스레드 안전성 보장**: 비트맵 할당, 회전(`swap()`), 반환(`recycle()`) 루틴에 `@Synchronized` 및 방어적 널/재활용 검사를 전면 적용하여 고속 페이지 넘김 시 네이티브 크래시 완벽 차단.
   - **CoverCache 단일 패스 직접 스케일링 & RGB_565 최적화**: 중간 단계 불필요한 비트맵 생성을 제거하고 `RGB_565` 포맷 및 `Canvas.drawBitmap` 1회 스케일링으로 메모리 할당량을 절반 이하로 줄이고 GC 부하 최소화.
   - **Room DB SQLite 복합 인덱스 탑재**: `index_books_lastRead`, `index_books_title`, `index_highlights_bookPath_chapter` 인덱스를 앱 기동 시 비파괴적으로 생성하여 수천 권의 서재 정렬 및 검색, 하이라이트 로딩 쿼리 속도를 가속.
+
+---
+
+### 3.37. PDF 프로 레이아웃 엔진 (자동 여백 제거·상하 2분할·2단 논문 4분할 & 동적 스캔 대비 강화)
+- **구현 파일:** `PdfAndCbzContainers.kt` (`PdfContainer`), `ReaderActivity.kt` (`showPdfSettingsDialog`)
+- **기술적 세부사항:**
+  - Android 표준 `PdfRenderer`만을 사용한 무의존성 엔진(GPL 오염 0%).
+  - 240px 경량 잉크 바운딩 프로브(`detectInkBounds`) + `LruCache<Int, RectF>(24)`로 빈 여백을 자동 크롭(`AUTO_CROP`)하고, `HALF_SPLIT`(상/하 2분할), `TWO_COLUMN`(2단 논문 4분할) 가상 슬라이스를 제공.
+  - `destClip` 마스킹으로 인접 단 번짐을 차단하고, 스캔본 글자 대비 강화(`contrastBoostProvider`)와 다크 모드 반전을 단일 `ColorMatrix` 패스로 처리하며 컨테이너 재오픈 없이 즉시 토글 가능.
+
+---
+
+### 3.38. CBZ/PDF 만화 양면 자동 분할 (`BitmapRegionDecoder` 영역 디코딩)
+- **구현 파일:** `ArchiveStreamManager.kt`, `PdfAndCbzContainers.kt` (`CbzContainer`)
+- **기술적 세부사항:**
+  - `inJustDecodeBounds=true`로 가로형 스프레드(`w > h * 1.15f`)를 감지해 `BitmapRegionDecoder`로 필요한 절반만 디코딩(2GB RAM 기기 메모리 50% 절감, 2배 선명도).
+  - RTL(일본 만화 우→좌) / LTR(좌→우) 방향 자동 정렬, PDF 스캔 만화 양면 분할 및 대비 필터 무재오픈 동적 토글 지원.
+
+---
+
+### 3.39. EPUB 네이티브 Canvas 표 렌더링 (`BookTableSpan`) & 각주 원탭 팝업 (`FootnoteLinkSpan`)
+- **구현 파일:** `BookTableSpan.kt`, `EpubContainer.kt`, `PagingEngineImpl.kt`, `ReaderActivity.kt`
+- **기술적 세부사항:**
+  - WebView 없이 순수 `ReplacementSpan` + `StaticLayout` 기반 `BookTableSpan`으로 HTML `<table>`을 비례 열 너비와 1.5px E-Ink 테두리로 렌더링하며, 8행 초과 긴 표는 헤더를 반복해 자동 청킹.
+  - PUA 구분자 기반 `EpubBlockHelper`로 `<a href="#fn...">` 링크에 `FootnoteLinkSpan`을 부착하고, 실제 바운딩 박스 히트 테스트(`footnoteIdAt`)를 거쳐 빈 여백 페이지 넘김 오동작 없이 원탭 인라인 각주 팝업 표출.
+
+---
+
+### 3.40. 무의존성 오피스·웹 문서 지원 (`DOCX` / `ODT` / `HTML`)
+- **구현 파일:** `DocxAndHtmlContainers.kt`, `Containers.kt`, `FileImportManager.kt`, `FolderPickerHelper.kt`, `DocumentPickerActivity.kt`
+- **기술적 세부사항:**
+  - `ZipFile` + `XmlPullParser` 스트리밍 기반 `DocxContainer`(`word/document.xml` 표 셀 `|` 구분) 및 `OdtContainer`(`content.xml` 중첩 `<text:p>` 스택)를 24KB 청크 단위로 파싱.
+  - `HtmlContainer`는 BOM / `<meta charset>` / UTF-8·CP949 휴리스틱으로 인코딩을 자동 감지하고 32KB 블록 경계 지연 파싱(`LruCache`) + `BookTableSpan` 표 보존 지원.
+
+---
+
+### 3.41. 오프라인 StarDict 사전 엔진 (`StarDictEngine`)
+- **구현 파일:** `features/dict/StarDictEngine.kt`, `ReaderActivity.kt`
+- **기술적 세부사항:**
+  - `.ifo` / `.idx` / `.dict` / `.dict.dz`(RFC 1952 dictzip RA 청크 랜덤 액세스) 무의존성 오프라인 사전 엔진.
+  - 64개 단위 스트리밍 희소 인덱스(`BufferedInputStream`)와 StarDict 표준 `g_ascii_strcasecmp + strcmp` 이진 탐색으로 OOM 없이 15ms 이내 조회, 영문 어간/한글 조사 자동 매칭 및 E-Ink 선택 바 `[📖 사전]` 원탭 조회 지원.
+
+---
+
+### 3.42. E-Ink 무드래그 문장 선택 바·다음 페이지 이어선택 & WebDAV 하이라이트 3-Way 병합
+- **구현 파일:** `ReaderActivity.kt`, `PagingEngineImpl.kt`, `WebDavSyncManager.kt`
+- **기술적 세부사항:**
+  - E-Ink 패널에서 드래그 없이 탭만으로 문장을 확장할 수 있는 `[◀ 앞문장]` / `[뒷문장 ▶]` / `[다음 페이지 이어선택 ⏭]` 선택 바 제공.
+  - WebDAV 독서 위치 동기화 시 원격 하이라이트 중복 제거 3-Way 자동 병합 및 초기 풀 완료 전 덮어쓰기 방지 게이트 적용.
 
 ---
 

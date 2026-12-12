@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Ultra-lightweight, high-performance e-book & comic reader engineered for E-Ink devices and Android.</strong><br>
+  <strong>Ultra-lightweight (~2.2 MB), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML) &amp; comic reader engineered for E-Ink devices and Android — with PDF auto-crop/2-column slicing, CBZ spread split, EPUB tables/footnotes, offline StarDict dictionary &amp; WebDAV sync.</strong><br>
   <em>"Aether SAGA, journeys through endless stories"</em>
 </p>
 
@@ -26,16 +26,16 @@
 
 <p align="center">
   🏷️ <strong>Topics & Keywords:</strong>
-  <code>ebook</code> • <code>e book</code> • <code>e-book</code> • <code>e-ink</code> • <code>reader</code> • <code>viewer</code> • <code>epub</code> • <code>foldable</code>
+  <code>ebook</code> • <code>e-book</code> • <code>e-ink</code> • <code>reader</code> • <code>viewer</code> • <code>epub</code> • <code>pdf</code> • <code>cbz</code> • <code>docx</code> • <code>stardict</code> • <code>webdav</code> • <code>foldable</code>
 </p>
 
 ---
 
 ## 📖 Overview
 
-**Aether SAGA** is an ultra-lightweight, battery-efficient Android reader engineered specifically for **E-Ink devices** (monochrome & color e-paper) as well as modern **Android smartphones, tablets, and foldables/clamshells**.
+**Aether SAGA** is an ultra-lightweight (~2.2 MB), battery-efficient Android reader engineered specifically for **E-Ink devices** (monochrome & color e-paper) as well as modern **Android smartphones, tablets, and foldables/clamshells**.
 
-Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide/Coil, no Retrofit/OkHttp, no AppCompat), Aether SAGA delivers lightning-fast cold startups, live fold/unfold responsive repagination, and butter-smooth page turns.
+Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide/Coil, no Retrofit/OkHttp, no AppCompat, no WebView/MuPDF), Aether SAGA delivers lightning-fast cold startups, pro-grade **PDF auto-crop / half-split / 2-column slicing**, **CBZ `BitmapRegionDecoder` spread splitting**, **EPUB native Canvas tables & single-tap inline footnotes**, **zero-dependency DOCX/ODT/HTML support**, an **offline StarDict dictionary**, **E-Ink zero-drag cross-page sentence selection**, **WebDAV Whispersync with 3-way highlight merging**, and live fold/unfold responsive repagination.
 
 > [!IMPORTANT]
 > ### ⚠️ Gemini AI Features Status: BETA PREVIEW
