@@ -98,6 +98,7 @@ class LibraryActivity : Activity() {
     }
 
     private val failedCoverPaths = java.util.Collections.synchronizedSet(HashSet<String>())
+    private val inFlightCovers = java.util.Collections.synchronizedSet(HashSet<String>())
     private val fileImporter by lazy { FileImportManager(this, app.db, app.covers) }
     private var updateListJob: Job? = null
     private val backupManager by lazy { BackupRestoreManager(this, app.db, app.prefs) }
@@ -973,6 +974,7 @@ class LibraryActivity : Activity() {
                         scope.launch(Dispatchers.IO) {
                             app.db.highlights().updateBookMeta(b.path, b.title, b.author)
                             app.db.books().delete(b.path)
+                            app.prefs.setBookShelf(b.path, "")
                             withContext(Dispatchers.Main) {
                                 toast(L10n.t("'${b.title}'의 하이라이트(${hlList.size}건)를 보관하고 책장에서 제거했습니다.", "'${b.title}' removed from library. Highlights (${hlList.size}) archived."))
                             }
@@ -982,6 +984,7 @@ class LibraryActivity : Activity() {
                         scope.launch(Dispatchers.IO) {
                             app.db.highlights().deleteForBook(b.path)
                             app.db.books().delete(b.path)
+                            app.prefs.setBookShelf(b.path, "")
                             withContext(Dispatchers.Main) {
                                 toast(L10n.t("'${b.title}' 도서 및 하이라이트를 삭제했습니다.", "'${b.title}' and highlights deleted."))
                             }
@@ -997,6 +1000,7 @@ class LibraryActivity : Activity() {
                     .setPositiveButton(L10n.t("제거", "Remove")) { _, _ ->
                         scope.launch(Dispatchers.IO) {
                             app.db.books().delete(b.path)
+                            app.prefs.setBookShelf(b.path, "")
                         }
                     }
                     .setNegativeButton(L10n.t("취소", "Cancel"), null)
@@ -1289,6 +1293,7 @@ class LibraryActivity : Activity() {
                         for (b in targets) {
                             app.db.highlights().updateBookMeta(b.path, b.title, b.author)
                             app.db.books().delete(b.path)
+                            app.prefs.setBookShelf(b.path, "")
                         }
                     }
                     exitSelectMode()
@@ -1305,6 +1310,7 @@ class LibraryActivity : Activity() {
                                 app.db.highlights().deleteForBook(b.path)
                             } catch (_: Throwable) {}
                             app.db.books().delete(b.path)
+                            app.prefs.setBookShelf(b.path, "")
                         }
                     }
                     exitSelectMode()
@@ -2602,39 +2608,46 @@ class LibraryActivity : Activity() {
                 iv.setImageDrawable(null)
                 val reqW = dp(120)
                 val reqH = dp(175)
-                scope.launch(Dispatchers.IO) {
-                    var decoded = decodeSampledBitmap(coverPath, reqW, reqH)
-                    if (decoded == null) {
-                        // Self-heal missing cover thumbnail (e.g. after OS cache trim) directly from the book file
-                        val regeneratedPath = try {
-                            Containers.open(item.path, this@LibraryActivity).use { c ->
-                                c.coverBytes()?.let { bytes -> app.covers.store(item.path, bytes) }
+                if (inFlightCovers.add(coverPath)) {
+                    scope.launch(Dispatchers.IO) {
+                        try {
+                            var decoded = decodeSampledBitmap(coverPath, reqW, reqH)
+                            if (decoded == null) {
+                                // Self-heal missing cover thumbnail (e.g. after OS cache trim) directly from the book file
+                                val regeneratedPath = try {
+                                    Containers.open(item.path, this@LibraryActivity).use { c ->
+                                        c.coverBytes()?.let { bytes -> app.covers.store(item.path, bytes) }
+                                    }
+                                } catch (_: Throwable) { null }
+                                if (regeneratedPath != null) {
+                                    try { app.db.books().updateMeta(item.path, item.title, item.author, regeneratedPath) } catch (_: Throwable) {}
+                                    decoded = decodeSampledBitmap(regeneratedPath, reqW, reqH)
+                                    if (decoded != null) {
+                                        thumbCache.put(regeneratedPath, decoded)
+                                    }
+                                }
                             }
-                        } catch (_: Throwable) { null }
-                        if (regeneratedPath != null) {
-                            try { app.db.books().updateMeta(item.path, item.title, item.author, regeneratedPath) } catch (_: Throwable) {}
-                            decoded = decodeSampledBitmap(regeneratedPath, reqW, reqH)
                             if (decoded != null) {
-                                thumbCache.put(regeneratedPath, decoded)
+                                thumbCache.put(coverPath, decoded)
+                                withContext(Dispatchers.Main) {
+                                    if (!isFinishing && !isDestroyed) {
+                                        if (iv.tag == coverPath) iv.setImageBitmap(decoded)
+                                        (grid.adapter as? BaseAdapter)?.notifyDataSetChanged()
+                                    }
+                                }
+                            } else {
+                                failedCoverPaths.add(coverPath)
+                                val fallback = thumbCache.get("gen_${item.path}") ?: renderDefaultBookCover(
+                                    reqW, reqH, item.title, item.author, isDark
+                                ).also { thumbCache.put("gen_${item.path}", it) }
+                                withContext(Dispatchers.Main) {
+                                    if (!isFinishing && !isDestroyed && iv.tag == coverPath) {
+                                        iv.setImageBitmap(fallback)
+                                    }
+                                }
                             }
-                        }
-                    }
-                    if (decoded != null) {
-                        thumbCache.put(coverPath, decoded)
-                        withContext(Dispatchers.Main) {
-                            if (iv.tag == coverPath) {
-                                iv.setImageBitmap(decoded)
-                            }
-                        }
-                    } else {
-                        failedCoverPaths.add(coverPath)
-                        val fallback = thumbCache.get("gen_${item.path}") ?: renderDefaultBookCover(
-                            reqW, reqH, item.title, item.author, isDark
-                        ).also { thumbCache.put("gen_${item.path}", it) }
-                        withContext(Dispatchers.Main) {
-                            if (iv.tag == coverPath) {
-                                iv.setImageBitmap(fallback)
-                            }
+                        } finally {
+                            inFlightCovers.remove(coverPath)
                         }
                     }
                 }
@@ -2731,8 +2744,12 @@ class LibraryActivity : Activity() {
                             }
                         } catch (_: Throwable) {}
                     }
-                    allBooks = allBooks.map { if (it.path == clean) it.copy(path = newPath) else it }
-                    toast(L10n.t("도서 이동이 감지되어 새 위치로 자동 연결되었습니다.", "Book relocation detected; reconnected automatically."))
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) {
+                            allBooks = allBooks.map { if (it.path == clean) it.copy(path = newPath) else it }
+                            toast(L10n.t("도서 이동이 감지되어 새 위치로 자동 연결되었습니다.", "Book relocation detected; reconnected automatically."))
+                        }
+                    }
                     return newPath
                 }
             }

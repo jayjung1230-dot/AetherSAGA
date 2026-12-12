@@ -191,7 +191,7 @@ interface PagingEngine : Closeable {
 
     fun hitTest(xPx: Int, yPx: Int): TextRange?
     fun extendSelection(range: TextRange, toXPx: Int, toYPx: Int): TextRange
-    fun extendSelectionToSentenceAt(anchor: TextRange, toXPx: Int, toYPx: Int): TextRange = extendSelection(anchor, toXPx, toYPx)
+    fun extendSelectionToSentenceAt(anchor: TextRange, toXPx: Int, toYPx: Int): TextRange? = extendSelection(anchor, toXPx, toYPx)
     fun expandSelectionBySentence(range: TextRange, expandStart: Boolean): TextRange = range
     fun sentenceBoundsAt(xPx: Int, yPx: Int): List<RectF>? = null
     fun selectionBounds(range: TextRange): List<RectF>? = null

@@ -1390,10 +1390,10 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         return TextRange(lay.chapter, s.toLong(), e.toLong(), lay.text.subSequence(s, e).toString().trim())
     }
 
-    override fun extendSelectionToSentenceAt(anchor: TextRange, toXPx: Int, toYPx: Int): TextRange {
+    override fun extendSelectionToSentenceAt(anchor: TextRange, toXPx: Int, toYPx: Int): TextRange? {
         if (isImageBased) return extendSelection(anchor, toXPx, toYPx)
-        val (lay, off) = offsetAt(toXPx, toYPx) ?: return anchor
-        if (anchor.chapterIndex != lay.chapter) return anchor
+        val (lay, off) = offsetAt(toXPx, toYPx) ?: return null
+        if (anchor.chapterIndex != lay.chapter) return null
         val text = lay.text
         val maxLen = text.length
         val sent = DropCapsFormatter.findSentenceRange(text, off)

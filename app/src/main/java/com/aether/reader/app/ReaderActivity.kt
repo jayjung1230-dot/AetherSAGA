@@ -322,6 +322,9 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 val h = app.db.highlights().forBook(path)
                 if (h.isNotEmpty()) h else app.db.highlights().forBook("file://$path")
             }
+            if (opened && !isFinishing && !isDestroyed) {
+                updateBookmarkIndicator()
+            }
         }
     }
 
@@ -968,7 +971,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 return false
             }
             val extended = engine.extendSelectionToSentenceAt(anchor, x.toInt(), y.toInt())
-            if (extended != currentSelectionRange) {
+            if (extended != null && extended != currentSelectionRange) {
                 currentSelectionRange = extended
                 view.selectionRects = engine.selectionBounds(extended)
                 showSelectionBar(extended, continuingHint = crossPageSelectionActive)
@@ -2009,6 +2012,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 loadingText.text = L10n.t("본문에서 \"$query\" 검색 중...", "Searching for \"$query\" in book...")
                 loadingCard.visibility = View.VISIBLE
                 val matches = engine.search(query, 50)
+                if (isFinishing || isDestroyed) return@launch
                 loadingCard.visibility = View.GONE
                 if (matches.isEmpty()) {
                     toast(L10n.t("검색 결과가 없습니다: \"$query\"", "No matches found: \"$query\""))
@@ -3418,19 +3422,33 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     private fun speakSentenceAtCurrentIndex() {
         if (ttsSentenceIdx !in ttsSentences.indices) {
             if (!app.prefs.ttsCurrentChapterOnly && ttsCurrentChapter + 1 < engine.chapters.size) {
-                ttsCurrentChapter++
                 scope.launch {
-                    val loc = BookLocation(ttsCurrentChapter, 0L, 0f)
-                    val res = engine.goTo(loc)
-                    withContext(Dispatchers.Main) {
-                        showResult(res, 1)
+                    var found = false
+                    while (ttsCurrentChapter + 1 < engine.chapters.size) {
+                        if (!tts.speaking || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@launch
+                        ttsCurrentChapter++
+                        val loc = BookLocation(ttsCurrentChapter, 0L, 0f)
+                        val res = engine.goTo(loc)
                         val newText = engine.currentChapterText() ?: ""
-                        ttsSentences = extractSentences(newText)
-                        ttsSentenceIdx = 0
-                        if (ttsSentences.isNotEmpty()) {
-                            speakSentenceAtCurrentIndex()
-                        } else {
-                            stopTtsSession()
+                        val extracted = extractSentences(newText)
+                        if (extracted.isNotEmpty()) {
+                            withContext(Dispatchers.Main) {
+                                if (!tts.speaking || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@withContext
+                                showResult(res, 1)
+                                ttsSentences = extracted
+                                ttsSentenceIdx = 0
+                                speakSentenceAtCurrentIndex()
+                            }
+                            found = true
+                            break
+                        }
+                    }
+                    if (!found) {
+                        withContext(Dispatchers.Main) {
+                            if (!isFinishing && !isDestroyed) {
+                                toast(L10n.t("책의 마지막까지 낭독을 완료했습니다", "Finished reading aloud to the end of the book"))
+                                stopTtsSession()
+                            }
                         }
                     }
                 }
@@ -3455,6 +3473,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 val loc = BookLocation(ttsCurrentChapter, sentence.startChar.toLong(), 0f)
                 val res = engine.goTo(loc)
                 withContext(Dispatchers.Main) {
+                    if (!tts.speaking || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@withContext
                     showResult(res, if (targetPage > curPage) 1 else -1)
                     applySentenceHighlightAndSpeak(sentence)
                 }
@@ -4633,8 +4652,17 @@ class ReaderActivity : Activity(), ReaderView.Listener {
 
     override fun onResume() {
         super.onResume()
-        orientationMgr.start()
-        view.hideSystemBars()
+        if (::orientationMgr.isInitialized) orientationMgr.start()
+        if (::view.isInitialized) view.hideSystemBars()
+        if (::app.isInitialized) {
+            if (app.prefs.pomodoroTimer) {
+                handler.removeCallbacks(pomodoroRunnable)
+                handler.postDelayed(pomodoroRunnable, 1000L)
+            }
+            if (app.prefs.autoTurnEnabled && opened) {
+                resetAutoPageTurnTimer()
+            }
+        }
         resetIdle()
     }
     override fun onPause() {
@@ -5117,7 +5145,10 @@ class ReaderActivity : Activity(), ReaderView.Listener {
         }
         rootFrame.addView(btn, params)
         handler.postDelayed({
-            jumpSnackbar?.let { rootFrame.removeView(it); jumpSnackbar = null }
+            if (jumpSnackbar === btn) {
+                try { rootFrame.removeView(btn) } catch (_: Throwable) {}
+                jumpSnackbar = null
+            }
         }, 6000L)
     }
 

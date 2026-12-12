@@ -112,9 +112,19 @@ class CoverCache(private val ctx: Context) {
                 }
                 Canvas(out).drawBitmap(src, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p)
                 val f = File(dir, md5(bookPath) + ".webp")
-                FileOutputStream(f).use {
-                    @Suppress("DEPRECATION")
-                    out.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 70, it)
+                val tmp = File(dir, md5(bookPath) + ".webp.tmp.${Thread.currentThread().id}")
+                try {
+                    FileOutputStream(tmp).use {
+                        @Suppress("DEPRECATION")
+                        out.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 70, it)
+                    }
+                    if (!tmp.renameTo(f)) {
+                        tmp.copyTo(f, overwrite = true)
+                        tmp.delete()
+                    }
+                } catch (t: Throwable) {
+                    tmp.delete()
+                    throw t
                 }
                 f.path
             } finally {
@@ -256,10 +266,13 @@ class ShareFileProvider : ContentProvider() {
 
     private fun resolveFile(uri: Uri): File {
         val ctx = context ?: throw FileNotFoundException("No context")
-        val name = uri.lastPathSegment?.replace(Regex("[^\\p{L}\\p{N}._-]+"), "_")
-            ?: throw FileNotFoundException("Invalid URI")
-        val f = File(shareDir(ctx), name)
-        if (!f.exists()) throw FileNotFoundException("File not found: ${f.name}")
+        val raw = uri.lastPathSegment ?: throw FileNotFoundException("Invalid URI")
+        if (raw.isBlank() || raw == "." || raw == "..") throw FileNotFoundException("Invalid filename")
+        val name = raw.replace(Regex("[^\\p{L}\\p{N}._-]+"), "_")
+        if (name.isBlank() || name == "." || name == "..") throw FileNotFoundException("Invalid filename")
+        val baseDir = shareDir(ctx).canonicalFile
+        val f = File(baseDir, name).canonicalFile
+        if (f.parentFile != baseDir || !f.isFile) throw FileNotFoundException("File not found: ${f.name}")
         return f
     }
 

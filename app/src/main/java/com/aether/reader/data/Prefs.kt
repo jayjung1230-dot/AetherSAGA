@@ -321,6 +321,7 @@ class Prefs(ctx: Context) {
         val trimmed = newName.trim()
         if (trimmed.isEmpty() || oldName == trimmed) return false
         val current = getShelves().toMutableList()
+        if (current.contains(trimmed)) return false
         val idx = current.indexOf(oldName)
         if (idx < 0) return false
         current[idx] = trimmed

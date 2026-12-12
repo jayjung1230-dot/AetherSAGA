@@ -33,6 +33,7 @@ class TtsEngineController(
         private set
     var currentPitch: Float = 1.0f
         private set
+    @Volatile private var activePitchOverride: Float? = null
     var currentVoiceName: String = ""
         private set
 
@@ -54,8 +55,10 @@ class TtsEngineController(
     }
 
     fun setDialogueMode(isDialogue: Boolean, targetPitch: Float) {
+        val clamped = targetPitch.coerceIn(0.5f, 2.0f)
+        activePitchOverride = if (isDialogue) clamped else null
         if (ready) {
-            tts?.setPitch(targetPitch.coerceIn(0.5f, 2.0f))
+            tts?.setPitch(activePitchOverride ?: clamped)
         }
     }
 
@@ -172,7 +175,7 @@ class TtsEngineController(
 
     private fun applyConfiguredVoiceAndPitch() {
         tts?.setSpeechRate(currentSpeed)
-        tts?.setPitch(currentPitch)
+        tts?.setPitch(activePitchOverride ?: currentPitch)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             if (currentVoiceName.isBlank()) {
                 tts?.defaultVoice?.let { tts?.voice = it }
