@@ -313,15 +313,19 @@ object CrossBookSerendipityEngine {
         val words = text.split(" ")
         var currentLine = ""
 
-        for (word in words) {
+        for (idx in words.indices) {
+            val word = words[idx]
             val testLine = if (currentLine.isEmpty()) word else "$currentLine $word"
-            if (paint.measureText(testLine) > maxWidth) {
+            if (paint.measureText(testLine) > maxWidth && currentLine.isNotEmpty()) {
                 c.drawText(currentLine, x, curY, paint)
                 curY += paint.textSize + lineSpacing
                 lineCount++
                 if (lineCount >= maxLines - 1) {
-                    val remaining = text.substring(min(text.length, currentLine.length + 1)).take(40) + "..."
-                    c.drawText(remaining, x, curY, paint)
+                    var rem = words.subList(idx, words.size).joinToString(" ")
+                    while (rem.length > 1 && paint.measureText("$rem...") > maxWidth) {
+                        rem = rem.dropLast(1)
+                    }
+                    c.drawText("$rem...", x, curY, paint)
                     return
                 }
                 currentLine = word

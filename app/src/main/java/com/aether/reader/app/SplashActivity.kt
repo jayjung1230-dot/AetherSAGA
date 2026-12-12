@@ -14,6 +14,15 @@ import com.aether.reader.R
  */
 class SplashActivity : Activity() {
 
+    private val splashHandler = Handler(Looper.getMainLooper())
+    private val splashRunnable = Runnable {
+        if (!isFinishing && !isDestroyed) {
+            startActivity(Intent(this, LibraryActivity::class.java))
+            finish()
+            overridePendingTransition(0, 0)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         overridePendingTransition(0, 0)
@@ -27,11 +36,12 @@ class SplashActivity : Activity() {
         window.decorView.hideSystemBars()
 
         // Transition to library after 1.5 seconds
-        Handler(Looper.getMainLooper()).postDelayed({
-            startActivity(Intent(this, LibraryActivity::class.java))
-            finish()
-            overridePendingTransition(0, 0)
-        }, 1500L)
+        splashHandler.postDelayed(splashRunnable, 1500L)
+    }
+
+    override fun onDestroy() {
+        splashHandler.removeCallbacks(splashRunnable)
+        super.onDestroy()
     }
 
     override fun onBackPressed() {

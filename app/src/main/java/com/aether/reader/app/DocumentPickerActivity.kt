@@ -23,11 +23,17 @@ class DocumentPickerActivity : Activity() {
 
     private var mode: String = "BOOK"
     private var safLaunched = false
+    private var promptDialog: AlertDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         mode = intent.getStringExtra("EXTRA_MODE") ?: "BOOK"
         active = WeakReference(this)
+
+        if (savedInstanceState != null) {
+            safLaunched = savedInstanceState.getBoolean("safLaunched", false)
+            if (safLaunched) return
+        }
 
         val a = application as? App
         val floatingNavEnabled = a?.prefs?.floatingPickerNavEnabled ?: true
@@ -54,7 +60,7 @@ class DocumentPickerActivity : Activity() {
 
     private fun showEnableButtonDialog() {
         val a = application as? App
-        AlertDialog.Builder(this)
+        promptDialog = AlertDialog.Builder(this)
             .setTitle("탐색기 뒤로가기 버튼 안내")
             .setMessage(
                 "안드로이드 시스템 탐색기 화면은 보안 정책상 일반 앱의 플로팅 버튼을 숨깁니다.\n\n" +
@@ -157,7 +163,14 @@ class DocumentPickerActivity : Activity() {
         }
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean("safLaunched", safLaunched)
+    }
+
     override fun onDestroy() {
+        try { promptDialog?.dismiss() } catch (_: Throwable) {}
+        promptDialog = null
         FloatingNavManager.stopSession()
         if (active?.get() === this) active = null
         super.onDestroy()

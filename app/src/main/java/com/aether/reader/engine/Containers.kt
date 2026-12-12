@@ -262,12 +262,24 @@ object Containers {
         // 3. Try reading directly from ContentResolver while permission is available
         val uri = Uri.parse(cleanPath)
         var streamCopied = false
+        val tmpPermanent = File(targetPermanent.parentFile, "${targetPermanent.name}.tmp")
         try {
             context.contentResolver.openInputStream(uri)?.use { inp ->
-                FileOutputStream(targetPermanent).use { out -> inp.copyTo(out) }
-                streamCopied = (targetPermanent.exists() && targetPermanent.length() > 0L)
+                FileOutputStream(tmpPermanent).use { out -> inp.copyTo(out) }
+                if (tmpPermanent.exists() && tmpPermanent.length() > 0L) {
+                    if (targetPermanent.exists()) targetPermanent.delete()
+                    if (!tmpPermanent.renameTo(targetPermanent)) {
+                        tmpPermanent.copyTo(targetPermanent, overwrite = true)
+                        tmpPermanent.delete()
+                    }
+                    streamCopied = (targetPermanent.exists() && targetPermanent.length() > 0L)
+                } else {
+                    tmpPermanent.delete()
+                }
             }
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+            tmpPermanent.delete()
+        }
 
         if (streamCopied) {
             return targetPermanent.absolutePath
@@ -294,25 +306,19 @@ object Containers {
             }
         } catch (_: Throwable) {}
 
-        // 5. Exhaustive fallback: Search all files in cacheDir / externalCacheDir for a match by format signature or name
+        // 5. Safe name-only fallback in cacheDir / externalCacheDir (never copy arbitrary format-matched books)
         try {
             val candidates = listOfNotNull(context.externalCacheDir, context.cacheDir)
                 .flatMap { it.listFiles()?.toList() ?: emptyList() }
                 .filter { it.isFile && it.length() > 1000L }
 
-            if (resolvedDisplayName.isNotBlank()) {
-                val base = resolvedDisplayName.substringBeforeLast('.')
+            val base = resolvedDisplayName.substringBeforeLast('.').trim()
+            if (base.length >= 2) {
                 val nameMatch = candidates.firstOrNull { it.name.contains(base, ignoreCase = true) }
                 if (nameMatch != null) {
                     nameMatch.copyTo(targetPermanent, overwrite = true)
                     return targetPermanent.absolutePath
                 }
-            }
-
-            val sigMatch = candidates.firstOrNull { sniffFileFormat(it) == fmt }
-            if (sigMatch != null) {
-                sigMatch.copyTo(targetPermanent, overwrite = true)
-                return targetPermanent.absolutePath
             }
         } catch (_: Throwable) {}
 
@@ -446,65 +452,76 @@ class TxtContainer(
     )
 
     init {
-        val len = raf.length()
-        val head = ByteArray(minOf(len, 65536L).toInt())
-        if (head.isNotEmpty()) raf.readFully(head)
-        charset = if (!forcedEncoding.isNullOrBlank()) {
-            try { Charset.forName(forcedEncoding) } catch (_: Exception) { detect(head) }
-        } else detect(head)
+        try {
+            val len = raf.length()
+            val head = ByteArray(minOf(len, 65536L).toInt())
+            if (head.isNotEmpty()) raf.readFully(head)
+            charset = if (!forcedEncoding.isNullOrBlank()) {
+                try { Charset.forName(forcedEncoding) } catch (_: Exception) { detect(head) }
+            } else detect(head)
 
-        val headSample = if (head.isNotEmpty()) {
-            try { String(head, 0, minOf(head.size, 2048), charset) } catch (_: Exception) { "" }
-        } else ""
-        isFb2 = path.endsWith(".fb2", ignoreCase = true) || headSample.contains("<FictionBook", ignoreCase = true)
+            val headSample = if (head.isNotEmpty()) {
+                try { String(head, 0, minOf(head.size, 2048), charset) } catch (_: Exception) { "" }
+            } else ""
+            isFb2 = path.endsWith(".fb2", ignoreCase = true) || headSample.contains("<FictionBook", ignoreCase = true)
 
-        starts += 0L
-        if (len > CHUNK) {
-            val buf = ByteArray(65536)
-            raf.seek(0)
-            var pos = 0L
-            var last = 0L
-            val cname = charset.name().uppercase()
-            val isUtf16Le = cname.contains("UTF-16LE")
-            val isUtf16Be = cname.contains("UTF-16") && !isUtf16Le
+            starts += 0L
+            if (len > CHUNK) {
+                val buf = ByteArray(65536)
+                raf.seek(0)
+                var pos = 0L
+                var last = 0L
+                val cname = charset.name().uppercase()
+                val isUtf16Le = cname.contains("UTF-16LE")
+                val isUtf16Be = cname.contains("UTF-16") && !isUtf16Le
 
-            while (pos < len) {
-                val n = raf.read(buf)
-                if (n <= 0) break
-                if (isUtf16Le) {
-                    var i = 0
-                    while (i + 1 < n) {
-                        if (buf[i] == 10.toByte() && buf[i + 1] == 0.toByte() && pos + i + 2 - last >= CHUNK) {
-                            last = pos + i + 2
-                            if (last < len) starts += last
+                while (pos < len) {
+                    val n = raf.read(buf)
+                    if (n <= 0) break
+                    if (isUtf16Le) {
+                        var i = 0
+                        while (i + 1 < n) {
+                            val isBreak = (buf[i] == 10.toByte() || buf[i] == 13.toByte()) && buf[i + 1] == 0.toByte()
+                            val chunkSpan = pos + i + 2 - last
+                            if ((isBreak && chunkSpan >= CHUNK) || chunkSpan >= MAX_CHUNK) {
+                                last = pos + i + 2
+                                if (last < len) starts += last
+                            }
+                            i += 2
                         }
-                        i += 2
-                    }
-                } else if (isUtf16Be) {
-                    var i = 0
-                    while (i + 1 < n) {
-                        if (buf[i] == 0.toByte() && buf[i + 1] == 10.toByte() && pos + i + 2 - last >= CHUNK) {
-                            last = pos + i + 2
-                            if (last < len) starts += last
+                    } else if (isUtf16Be) {
+                        var i = 0
+                        while (i + 1 < n) {
+                            val isBreak = buf[i] == 0.toByte() && (buf[i + 1] == 10.toByte() || buf[i + 1] == 13.toByte())
+                            val chunkSpan = pos + i + 2 - last
+                            if ((isBreak && chunkSpan >= CHUNK) || chunkSpan >= MAX_CHUNK) {
+                                last = pos + i + 2
+                                if (last < len) starts += last
+                            }
+                            i += 2
                         }
-                        i += 2
-                    }
-                } else {
-                    for (i in 0 until n) {
-                        if (buf[i] == 10.toByte() && pos + i + 1 - last >= CHUNK) {
-                            last = pos + i + 1
-                            if (last < len) starts += last
+                    } else {
+                        for (i in 0 until n) {
+                            val isBreak = buf[i] == 10.toByte() || buf[i] == 13.toByte()
+                            val chunkSpan = pos + i + 1 - last
+                            if ((isBreak && chunkSpan >= CHUNK) || (chunkSpan >= MAX_CHUNK && (buf[i].toInt() and 0xC0) != 0x80)) {
+                                last = pos + i + 1
+                                if (last < len) starts += last
+                            }
                         }
                     }
+                    pos += n
                 }
-                pos += n
             }
-        }
-        if (starts.last() != len) starts += len
-        if (starts.size < 2) starts += len
+            if (starts.last() != len) starts += len
+            if (starts.size < 2) starts += len
 
-        chapters = (0 until starts.size - 1).map {
-            ChapterInfo(it, "섹션 ${it + 1}", (starts[it + 1] - starts[it]).coerceAtLeast(1L))
+            chapters = (0 until starts.size - 1).map {
+                ChapterInfo(it, "섹션 ${it + 1}", (starts[it + 1] - starts[it]).coerceAtLeast(1L))
+            }
+        } catch (t: Throwable) {
+            close()
+            throw t
         }
     }
 
@@ -561,9 +578,13 @@ class TxtContainer(
         return t.ifBlank { " " }
     }
 
+    @Synchronized
     override fun close() { try { raf.close() } catch (_: Exception) {} }
 
-    private companion object { const val CHUNK = 24_000L }
+    private companion object {
+        const val CHUNK = 24_000L
+        const val MAX_CHUNK = 128_000L
+    }
 }
 
 /**
@@ -580,7 +601,7 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
     private val spine = ArrayList<String>()
     private var opfBaseDir: String = ""
     private var coverEntry: String? = null
-    private val footnoteCache = HashMap<Int, Map<String, String>>()
+    private val footnoteCache = java.util.concurrent.ConcurrentHashMap<Int, Map<String, String>>()
     private val imageCache = object : android.util.LruCache<String, Bitmap>(16) {}
     override var title: String = customTitle?.takeIf { it.isNotBlank() } ?: File(normalizedPath).nameWithoutExtension
         private set
@@ -775,12 +796,17 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
                     val p = Xml.newPullParser()
                     p.setInput(readEntryText(entry).reader())
                     var label: String? = null
+                    var inNavPoint = false
                     var ev = p.eventType
                     while (ev != XmlPullParser.END_DOCUMENT) {
                         if (ev == XmlPullParser.START_TAG) {
                             val tag = p.name.substringAfterLast(':').lowercase()
-                            if (tag == "text" && label == null) label = p.nextText().trim()
-                            else if (tag == "content") {
+                            if (tag == "navpoint") {
+                                inNavPoint = true
+                                label = null
+                            } else if (tag == "text" && inNavPoint && label == null) {
+                                label = p.nextText().trim()
+                            } else if (tag == "content" && inNavPoint) {
                                 val src = p.getAttributeValue(null, "src")
                                 if (src != null && !label.isNullOrBlank()) {
                                     val r = resolve(src)
@@ -790,6 +816,11 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
                                     if (bName.isNotEmpty()) titles.putIfAbsent(bName, label)
                                     label = null
                                 }
+                            }
+                        } else if (ev == XmlPullParser.END_TAG) {
+                            val tag = p.name.substringAfterLast(':').lowercase()
+                            if (tag == "navpoint") {
+                                label = null
                             }
                         }
                         ev = p.next()
@@ -1195,6 +1226,7 @@ class MobiContainer(
                         val codepage = raf.readInt()
                         charset = when (codepage) {
                             65001 -> Charsets.UTF_8
+                            1252 -> try { Charset.forName("windows-1252") } catch (_: Exception) { Charsets.ISO_8859_1 }
                             949 -> try { Charset.forName("x-windows-949") } catch (_: Exception) { Charsets.UTF_8 }
                             else -> Charsets.UTF_8
                         }
@@ -1251,42 +1283,59 @@ class MobiContainer(
     }
 
     private fun decompressPalmDocLz77(data: ByteArray): ByteArray {
-        val out = ByteArrayOutputStream(data.size * 2)
+        var buf = ByteArray(maxOf(data.size * 2, 64))
+        var size = 0
+        fun ensure(extra: Int) {
+            val need = size + extra
+            if (need > buf.size) {
+                var newCap = buf.size
+                while (newCap < need) newCap = maxOf(newCap * 2, need)
+                buf = buf.copyOf(newCap)
+            }
+        }
         var i = 0
         val n = data.size
         while (i < n) {
             val b = data[i++].toInt() and 0xFF
             when (b) {
-                0x00 -> out.write(0)
+                0x00 -> {
+                    ensure(1)
+                    buf[size++] = 0
+                }
                 in 0x01..0x08 -> {
                     val count = minOf(b, n - i)
-                    out.write(data, i, count)
+                    ensure(count)
+                    System.arraycopy(data, i, buf, size, count)
+                    size += count
                     i += count
                 }
-                in 0x09..0x7F -> out.write(b)
+                in 0x09..0x7F -> {
+                    ensure(1)
+                    buf[size++] = b.toByte()
+                }
                 in 0x80..0xBF -> {
                     if (i >= n) break
                     val next = data[i++].toInt() and 0xFF
                     val pair = ((b shl 8) or next) and 0x3FFF
                     val dist = pair ushr 3
                     val len = (pair and 0x07) + 3
-                    if (dist > 0 && dist <= out.size()) {
-                        val curBytes = out.toByteArray()
-                        var srcIdx = curBytes.size - dist
+                    if (dist > 0 && dist <= size) {
+                        ensure(len)
+                        // Live byte-by-byte copy handles overlapping LZ77 runs (len > dist) in O(len)
                         for (k in 0 until len) {
-                            val v = if (srcIdx < curBytes.size) curBytes[srcIdx] else 32.toByte()
-                            out.write(v.toInt())
-                            srcIdx++
+                            buf[size] = buf[size - dist]
+                            size++
                         }
                     }
                 }
                 in 0xC0..0xFF -> {
-                    out.write(32)
-                    out.write(b xor 0x80)
+                    ensure(2)
+                    buf[size++] = 32
+                    buf[size++] = (b xor 0x80).toByte()
                 }
             }
         }
-        return out.toByteArray()
+        return buf.copyOf(size)
     }
 
     override fun chapterText(index: Int): String = sectionTexts.getOrElse(index) { "" }
@@ -1343,7 +1392,18 @@ class PdfContainer(
                     postScale(scale, scale)
                     postTranslate(dx, dy)
                 }
-                page.render(targetBmp, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                if (targetBmp.config == Bitmap.Config.ARGB_8888) {
+                    page.render(targetBmp, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                } else {
+                    val tmp = Bitmap.createBitmap(targetBmp.width, targetBmp.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        tmp.eraseColor(Color.WHITE)
+                        page.render(tmp, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        Canvas(targetBmp).drawBitmap(tmp, 0f, 0f, null)
+                    } finally {
+                        if (!tmp.isRecycled) tmp.recycle()
+                    }
+                }
             }
             if (bgColor == Color.BLACK || bgColor == 0xFF121212.toInt() || bgColor == 0xFF141416.toInt()) {
                 val c = Canvas(targetBmp)

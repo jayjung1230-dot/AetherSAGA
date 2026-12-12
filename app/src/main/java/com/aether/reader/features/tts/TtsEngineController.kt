@@ -20,12 +20,15 @@ class TtsEngineController(
     private val allowSpeaker: () -> Boolean = { false },
     private val onPageDone: () -> Unit
 ) {
-    private var tts: TextToSpeech? = null
-    private var ready = false
-    var speaking = false
+    @Volatile private var tts: TextToSpeech? = null
+    @Volatile private var ready = false
+    @Volatile private var isShutdown = false
+    @Volatile var speaking = false
         private set
-    var isPaused = false
+    @Volatile var isPaused = false
         private set
+    private val pendingReadyCallbacks = ArrayList<() -> Unit>()
+    private var pendingUtterance: Pair<String, String>? = null
     var currentSpeed: Float = 1.0f
         private set
     var currentPitch: Float = 1.0f
@@ -96,40 +99,85 @@ class TtsEngineController(
     }
 
     fun ensureInitialized(onReady: () -> Unit = {}) {
-        if (ready) {
-            onReady()
-            return
-        }
-        if (tts == null) {
-            tts = TextToSpeech(ctx) { st ->
-                ready = st == TextToSpeech.SUCCESS
-                if (ready) {
-                    tts?.language = Locale.getDefault()
-                    tts?.setSpeechRate(currentSpeed)
-                    tts?.setPitch(currentPitch)
-                    if (currentVoiceName.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                        tts?.voices?.find { it.name == currentVoiceName }?.let { tts?.voice = it }
-                    }
-                    val attrs = AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                    tts?.setAudioAttributes(attrs)
-                    tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(id: String?) { id?.let { onSentenceStart?.invoke(it) } }
-                        override fun onError(id: String?) { speaking = false }
-                        override fun onDone(id: String?) {
-                            if (speaking) {
-                                if (id != null && id != "page" && onSentenceDone != null) {
-                                    onSentenceDone?.invoke(id)
-                                } else {
-                                    onPageDone()
-                                }
+        synchronized(this) {
+            if (ready && tts != null) {
+                // invoke outside lock below
+            } else {
+                isShutdown = false
+                pendingReadyCallbacks.add(onReady)
+                if (tts == null) {
+                    tts = TextToSpeech(ctx) { st ->
+                        val callbacksToRun: List<() -> Unit>
+                        val queuedUtterance: Pair<String, String>?
+                        synchronized(this) {
+                            if (isShutdown || tts == null) {
+                                ready = false
+                                pendingReadyCallbacks.clear()
+                                pendingUtterance = null
+                                return@TextToSpeech
                             }
+                            ready = st == TextToSpeech.SUCCESS
+                            if (!ready) {
+                                speaking = false
+                                pendingReadyCallbacks.clear()
+                                pendingUtterance = null
+                                return@TextToSpeech
+                            }
+                            tts?.language = Locale.getDefault()
+                            tts?.setSpeechRate(currentSpeed)
+                            tts?.setPitch(currentPitch)
+                            if (currentVoiceName.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                                tts?.voices?.find { it.name == currentVoiceName }?.let { tts?.voice = it }
+                            }
+                            val attrs = AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_MEDIA)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                            tts?.setAudioAttributes(attrs)
+                            tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                                override fun onStart(id: String?) {
+                                    if (id != null && id != "sample_preview") onSentenceStart?.invoke(id)
+                                }
+                                override fun onError(id: String?) {
+                                    if (id != "sample_preview") speaking = false
+                                }
+                                override fun onDone(id: String?) {
+                                    if (id == "sample_preview") return
+                                    if (speaking) {
+                                        if (id != null && id != "page" && onSentenceDone != null) {
+                                            onSentenceDone?.invoke(id)
+                                        } else {
+                                            onPageDone()
+                                        }
+                                    }
+                                }
+                            })
+                            callbacksToRun = pendingReadyCallbacks.toList()
+                            pendingReadyCallbacks.clear()
+                            queuedUtterance = if (speaking) pendingUtterance else null
+                            pendingUtterance = null
                         }
-                    })
-                    onReady()
+                        callbacksToRun.forEach { it() }
+                        if (queuedUtterance != null && speaking) {
+                            applyConfiguredVoiceAndPitch()
+                            tts?.speak(queuedUtterance.first, TextToSpeech.QUEUE_FLUSH, null, queuedUtterance.second)
+                        }
+                    }
                 }
+                return
+            }
+        }
+        onReady()
+    }
+
+    private fun applyConfiguredVoiceAndPitch() {
+        tts?.setSpeechRate(currentSpeed)
+        tts?.setPitch(currentPitch)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            if (currentVoiceName.isBlank()) {
+                tts?.defaultVoice?.let { tts?.voice = it }
+            } else {
+                tts?.voices?.find { it.name == currentVoiceName }?.let { tts?.voice = it }
             }
         }
     }
@@ -161,69 +209,50 @@ class TtsEngineController(
         if (!isAudioOutputAvailable()) return false
         speaking = true
         isPaused = false
-        if (tts == null) {
-            tts = TextToSpeech(ctx) { st ->
-                ready = st == TextToSpeech.SUCCESS
-                if (!ready) {
-                    speaking = false
-                    return@TextToSpeech
-                }
-                tts?.language = Locale.getDefault()
-                tts?.setSpeechRate(currentSpeed)
-                tts?.setPitch(currentPitch)
-                if (currentVoiceName.isNotBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                    tts?.voices?.find { it.name == currentVoiceName }?.let { tts?.voice = it }
-                }
-                val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                    .build()
-                tts?.setAudioAttributes(attrs)
-                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(id: String?) {
-                        id?.let { onSentenceStart?.invoke(it) }
-                    }
-                    override fun onError(id: String?) {
-                        speaking = false
-                    }
-                    override fun onDone(id: String?) {
-                        if (speaking) {
-                            if (id != null && id != "page" && onSentenceDone != null) {
-                                onSentenceDone?.invoke(id)
-                            } else {
-                                onPageDone()
-                            }
-                        }
-                    }
-                })
-                tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+        synchronized(this) {
+            if (!ready || tts == null) {
+                pendingUtterance = text to utteranceId
+                ensureInitialized()
+                return true
             }
-        } else if (ready) {
-            tts?.setSpeechRate(currentSpeed)
-            tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         }
+        applyConfiguredVoiceAndPitch()
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         return true
     }
 
     fun speak(text: String): Boolean = speakSentence(text, "page")
 
     fun pause() {
-        speaking = false
-        isPaused = true
+        synchronized(this) {
+            speaking = false
+            isPaused = true
+            pendingUtterance = null
+        }
         tts?.stop()
     }
 
     fun stop() {
-        speaking = false
-        isPaused = false
+        synchronized(this) {
+            speaking = false
+            isPaused = false
+            pendingUtterance = null
+        }
         tts?.stop()
     }
 
     fun shutdown() {
-        speaking = false
-        isPaused = false
-        tts?.shutdown()
-        tts = null
-        ready = false
+        val engineToShutdown: TextToSpeech?
+        synchronized(this) {
+            isShutdown = true
+            speaking = false
+            isPaused = false
+            ready = false
+            pendingReadyCallbacks.clear()
+            pendingUtterance = null
+            engineToShutdown = tts
+            tts = null
+        }
+        engineToShutdown?.shutdown()
     }
 }

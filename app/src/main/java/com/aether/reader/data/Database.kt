@@ -71,7 +71,7 @@ interface BookDao {
     @Query("SELECT * FROM books WHERE path = :path")
     suspend fun get(path: String): BookEntity?
 
-    @Query("UPDATE books SET path = :newPath WHERE path = :oldPath")
+    @Query("UPDATE OR IGNORE books SET path = :newPath WHERE path = :oldPath")
     suspend fun updatePath(oldPath: String, newPath: String)
 
     @Query("UPDATE books SET title=:title, author=:author, coverPath=:cover WHERE path=:path")
@@ -80,8 +80,17 @@ interface BookDao {
     @Query("UPDATE books SET lastRead=:t, chapter=:ch, charOffset=:off, progress=:p WHERE path=:path")
     suspend fun updateProgress(path: String, t: Long, ch: Int, off: Long, p: Float)
 
-    @Query("UPDATE books SET path = substr(path, 8) WHERE path LIKE 'file://%'")
-    suspend fun normalizeFilePaths()
+    @Query("UPDATE OR IGNORE books SET path = substr(path, 8) WHERE path LIKE 'file://%'")
+    suspend fun normalizeFilePathsIgnore()
+
+    @Query("DELETE FROM books WHERE path LIKE 'file://%'")
+    suspend fun deleteRemainingFileUriBooks()
+
+    @Transaction
+    suspend fun normalizeFilePaths() {
+        normalizeFilePathsIgnore()
+        deleteRemainingFileUriBooks()
+    }
 }
 
 @Dao

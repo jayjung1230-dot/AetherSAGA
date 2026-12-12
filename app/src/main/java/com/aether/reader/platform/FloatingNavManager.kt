@@ -108,16 +108,15 @@ object FloatingNavManager {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
 
+        val startCoords = FloatArray(4)
         @SuppressLint("ClickableViewAccessibility")
         val dragListener = View.OnTouchListener { _, event ->
-            val startCoords = dragHandle.getTag(0x7f0a0002) as? FloatArray ?: FloatArray(4)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     startCoords[0] = event.rawX
                     startCoords[1] = event.rawY
                     startCoords[2] = lp.x.toFloat()
                     startCoords[3] = lp.y.toFloat()
-                    dragHandle.setTag(0x7f0a0002, startCoords)
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {

@@ -348,7 +348,9 @@ object QuoteCardRenderer {
         val bundleItems = ArrayList<AndroidShareHelper.SnsQuoteItem>()
         var accChars = 0
         val maxStoryChars = 600
+        val maxStoryItems = 7
         for (it in items) {
+            if (bundleItems.size >= maxStoryItems) break
             val len = it.quote.trim().length
             if (bundleItems.isEmpty() || accChars + len <= maxStoryChars) {
                 bundleItems.add(it)
@@ -374,12 +376,18 @@ object QuoteCardRenderer {
                 val mLen = if (!bundleItems[i].memo.isNullOrBlank()) bundleItems[i].memo!!.trim().length else 0
                 (qLen + mLen).coerceAtLeast(15).toFloat()
             }
-            val totalBase = baseHeights.sum()
+            val totalBase = baseHeights.sum().coerceAtLeast(1f)
             val totalWeight = weights.sum().coerceAtLeast(1f)
-            val remainingH = (totalAvailableH - totalBase).coerceAtLeast(0f)
-
-            for (i in 0 until n) {
-                slotHeights[i] = baseHeights[i] + (remainingH * (weights[i] / totalWeight))
+            if (totalBase > totalAvailableH) {
+                val scale = totalAvailableH / totalBase
+                for (i in 0 until n) {
+                    slotHeights[i] = baseHeights[i] * scale
+                }
+            } else {
+                val remainingH = totalAvailableH - totalBase
+                for (i in 0 until n) {
+                    slotHeights[i] = baseHeights[i] + (remainingH * (weights[i] / totalWeight))
+                }
             }
         }
 

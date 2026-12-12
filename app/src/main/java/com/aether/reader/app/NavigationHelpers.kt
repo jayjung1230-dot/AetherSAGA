@@ -132,9 +132,14 @@ object InlineFootnoteResolver {
         scroll.addView(bodyTv)
 
         val maxH = (context.resources.displayMetrics.heightPixels * 0.45f).toInt()
-        sheet.addView(scroll, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            height = ViewGroup.LayoutParams.WRAP_CONTENT
-        })
+        sheet.addView(scroll, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        scroll.post {
+            if (scroll.height > maxH) {
+                val lp = scroll.layoutParams
+                lp.height = maxH
+                scroll.layoutParams = lp
+            }
+        }
 
         val params = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM)
         root.addView(sheet, params)

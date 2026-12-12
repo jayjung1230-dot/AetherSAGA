@@ -69,11 +69,27 @@ class FileImportManager(
                     try {
                         val booksDir = java.io.File(context.filesDir, "books").apply { mkdirs() }
                         val safeKey = md5(pathString)
-                        val ext = if (fileName.contains(".")) fileName.substringAfterLast('.').lowercase() else fmt.name.lowercase()
+                        val rawExt = if (fileName.contains(".")) fileName.substringAfterLast('.').lowercase() else ""
+                        val ext = rawExt.replace(Regex("[^a-z0-9]"), "").take(8).ifBlank { fmt.name.lowercase() }
                         val permFile = java.io.File(booksDir, "book_${safeKey}.${ext}")
                         if (!permFile.exists() || permFile.length() == 0L) {
-                            resolver.openInputStream(uri)?.use { inp ->
-                                permFile.outputStream().use { out -> inp.copyTo(out) }
+                            val tmpFile = java.io.File(booksDir, "book_${safeKey}.${ext}.tmp")
+                            try {
+                                resolver.openInputStream(uri)?.use { inp ->
+                                    tmpFile.outputStream().use { out -> inp.copyTo(out) }
+                                }
+                                if (tmpFile.exists() && tmpFile.length() > 0L) {
+                                    if (permFile.exists()) permFile.delete()
+                                    if (!tmpFile.renameTo(permFile)) {
+                                        tmpFile.copyTo(permFile, overwrite = true)
+                                        tmpFile.delete()
+                                    }
+                                } else {
+                                    tmpFile.delete()
+                                }
+                            } catch (t: Throwable) {
+                                tmpFile.delete()
+                                throw t
                             }
                         }
                         if (permFile.exists() && permFile.length() > 0L) {
@@ -102,19 +118,24 @@ class FileImportManager(
                     }
                 } catch (_: Throwable) {}
 
+                val existing = db.books().get(persistentPath)
+                val mergedTitle = title.ifBlank { existing?.title ?: "" }
+                val mergedAuthor = author.ifBlank { existing?.author ?: "" }
+                val mergedCover = coverPath ?: existing?.coverPath
+
                 val entity = BookEntity(
                     path = persistentPath,
-                    title = title,
-                    author = author,
+                    title = mergedTitle,
+                    author = mergedAuthor,
                     format = fmt.name,
                     sizeBytes = fileSize,
                     addedAt = System.currentTimeMillis(),
-                    coverPath = coverPath
+                    coverPath = mergedCover
                 )
 
                 db.books().insertAll(listOf(entity))
-                if (coverPath != null || author.isNotBlank() || title.isNotBlank()) {
-                    db.books().updateMeta(persistentPath, title, author, coverPath)
+                if (mergedCover != null || mergedAuthor.isNotBlank() || mergedTitle.isNotBlank()) {
+                    db.books().updateMeta(persistentPath, mergedTitle, mergedAuthor, mergedCover)
                 }
                 imported++
                 onProgress(imported)

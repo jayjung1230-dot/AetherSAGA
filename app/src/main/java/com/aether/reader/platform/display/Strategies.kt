@@ -99,9 +99,14 @@ class ColorEInkStrategy(
     }
 
     override fun processIllustration(src: Bitmap): Bitmap {
-        val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
-        Canvas(out).drawBitmap(src, 0f, 0f, boost)
-        return out
+        if (src.isRecycled || src.width <= 0 || src.height <= 0) return src
+        return try {
+            val out = Bitmap.createBitmap(src.width, src.height, Bitmap.Config.ARGB_8888)
+            Canvas(out).drawBitmap(src, 0f, 0f, boost)
+            out
+        } catch (_: OutOfMemoryError) {
+            src
+        }
     }
 }
 

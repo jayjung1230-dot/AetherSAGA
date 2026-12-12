@@ -97,7 +97,9 @@ class LibraryActivity : Activity() {
         }
     }
 
+    private val failedCoverPaths = java.util.Collections.synchronizedSet(HashSet<String>())
     private val fileImporter by lazy { FileImportManager(this, app.db, app.covers) }
+    private var updateListJob: Job? = null
     private val backupManager by lazy { BackupRestoreManager(this, app.db, app.prefs) }
     private var cachedShelfMap: Map<String, String> = emptyMap()
 
@@ -594,7 +596,8 @@ class LibraryActivity : Activity() {
             matchShelf && matchStatus && matchQuery
         }
 
-        scope.launch {
+        updateListJob?.cancel()
+        updateListJob = scope.launch {
             val res: List<BookEntity> = withContext(Dispatchers.Default) {
                 when (p.librarySort) {
                     0 -> rawList.sortedWith(compareByDescending<BookEntity> { it.lastRead }.thenByDescending { it.addedAt }.thenBy { it.title.lowercase() })
@@ -853,28 +856,33 @@ class LibraryActivity : Activity() {
     }
 
     private fun openBook(book: BookEntity) {
-        val resolved = resolveOnDemandBookPath(book.path, book.sizeBytes)
-        val cleanPath = Containers.normalizePath(resolved)
-        try {
-            val intent = Intent(this, ReaderActivity::class.java).apply {
-                putExtra("path", cleanPath)
-                if (cleanPath.startsWith("content://")) {
-                    data = Uri.parse(cleanPath)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
+        scope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                resolveOnDemandBookPath(book.path, book.sizeBytes)
             }
-            startActivity(intent)
-        } catch (_: SecurityException) {
+            if (isFinishing || isDestroyed) return@launch
+            val cleanPath = Containers.normalizePath(resolved)
             try {
-                val fallbackIntent = Intent(this, ReaderActivity::class.java).apply {
+                val intent = Intent(this@LibraryActivity, ReaderActivity::class.java).apply {
                     putExtra("path", cleanPath)
+                    if (cleanPath.startsWith("content://")) {
+                        data = Uri.parse(cleanPath)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
                 }
-                startActivity(fallbackIntent)
+                startActivity(intent)
+            } catch (_: SecurityException) {
+                try {
+                    val fallbackIntent = Intent(this@LibraryActivity, ReaderActivity::class.java).apply {
+                        putExtra("path", cleanPath)
+                    }
+                    startActivity(fallbackIntent)
+                } catch (t: Throwable) {
+                    toast("도서를 열 수 없습니다: ${t.message}")
+                }
             } catch (t: Throwable) {
                 toast("도서를 열 수 없습니다: ${t.message}")
             }
-        } catch (t: Throwable) {
-            toast("도서를 열 수 없습니다: ${t.message}")
         }
     }
 
@@ -2458,9 +2466,21 @@ class LibraryActivity : Activity() {
                 val progressBar = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
                     id = View.generateViewId()
                     max = 100
-                    progressDrawable = GradientDrawable().apply {
-                        setColor(ReaderTheme.ACCENT_PRIMARY_BLUE)
+                    val trackBg = GradientDrawable().apply {
+                        setColor(0x33000000)
                         cornerRadius = dp(2).toFloat()
+                    }
+                    val fillFg = android.graphics.drawable.ClipDrawable(
+                        GradientDrawable().apply {
+                            setColor(ReaderTheme.ACCENT_PRIMARY_BLUE)
+                            cornerRadius = dp(2).toFloat()
+                        },
+                        Gravity.START,
+                        android.graphics.drawable.ClipDrawable.HORIZONTAL
+                    )
+                    progressDrawable = android.graphics.drawable.LayerDrawable(arrayOf(trackBg, fillFg)).apply {
+                        setId(0, android.R.id.background)
+                        setId(1, android.R.id.progress)
                     }
                     visibility = View.GONE
                 }
@@ -2568,33 +2588,44 @@ class LibraryActivity : Activity() {
             }
 
             val coverPath = item.coverPath
-            val cacheKey = coverPath ?: "gen_${item.path}"
+            val hasValidCoverPath = coverPath != null && !failedCoverPaths.contains(coverPath)
+            val cacheKey = if (hasValidCoverPath) coverPath!! else "gen_${item.path}"
             val cachedBmp = thumbCache.get(cacheKey)
             iv.tag = cacheKey
 
             if (cachedBmp != null) {
                 iv.setImageBitmap(cachedBmp)
+            } else if (hasValidCoverPath && coverPath != null) {
+                // Lightweight placeholder while real cover decodes on IO (avoids double-caching default bitmap)
+                iv.setImageDrawable(null)
+                val reqW = dp(120)
+                val reqH = dp(175)
+                scope.launch(Dispatchers.IO) {
+                    val decoded = decodeSampledBitmap(coverPath, reqW, reqH)
+                    if (decoded != null) {
+                        thumbCache.put(coverPath, decoded)
+                        withContext(Dispatchers.Main) {
+                            if (iv.tag == coverPath) {
+                                iv.setImageBitmap(decoded)
+                            }
+                        }
+                    } else {
+                        failedCoverPaths.add(coverPath)
+                        val fallback = thumbCache.get("gen_${item.path}") ?: renderDefaultBookCover(
+                            reqW, reqH, item.title, item.author, isDark
+                        ).also { thumbCache.put("gen_${item.path}", it) }
+                        withContext(Dispatchers.Main) {
+                            if (iv.tag == coverPath) {
+                                iv.setImageBitmap(fallback)
+                            }
+                        }
+                    }
+                }
             } else {
                 val defaultCover = thumbCache.get("gen_${item.path}") ?: renderDefaultBookCover(
                     dp(120), dp(175), item.title, item.author, isDark
                 ).also { thumbCache.put("gen_${item.path}", it) }
                 iv.setImageBitmap(defaultCover)
-
-                if (coverPath != null) {
-                    val reqW = dp(120)
-                    val reqH = dp(175)
-                    scope.launch(Dispatchers.IO) {
-                        val decoded = decodeSampledBitmap(coverPath, reqW, reqH)
-                        if (decoded != null) {
-                            thumbCache.put(coverPath, decoded)
-                            withContext(Dispatchers.Main) {
-                                if (iv.tag == coverPath) {
-                                    iv.setImageBitmap(decoded)
-                                }
-                            }
-                        }
-                    }
-                }
             }
 
             iv.background = cardDrawable(Color.TRANSPARENT, 4, if (isSelectMode && isSelected) ReaderTheme.ACCENT_CHARCOAL else borderCol)
@@ -2620,6 +2651,7 @@ class LibraryActivity : Activity() {
 
     override fun onDestroy() {
         scope.cancel()
+        thumbCache.evictAll()
         super.onDestroy()
     }
 
@@ -2697,21 +2729,26 @@ class LibraryActivity : Activity() {
                 sizeBytes = 0L,
                 addedAt = System.currentTimeMillis()
             )
-        val resolved = resolveOnDemandBookPath(b.path, b.sizeBytes)
-        val cleanPath = Containers.normalizePath(resolved)
-        try {
-            val intent = Intent(this, ReaderActivity::class.java).apply {
-                putExtra("path", cleanPath)
-                putExtra("jumpChapter", h.chapter)
-                putExtra("jumpOffset", h.startChar)
-                if (cleanPath.startsWith("content://")) {
-                    data = Uri.parse(cleanPath)
-                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }
+        scope.launch {
+            val resolved = withContext(Dispatchers.IO) {
+                resolveOnDemandBookPath(b.path, b.sizeBytes)
             }
-            startActivity(intent)
-        } catch (t: Throwable) {
-            toast(L10n.t("도서를 열 수 없습니다: ${t.message}", "Cannot open book: ${t.message}"))
+            if (isFinishing || isDestroyed) return@launch
+            val cleanPath = Containers.normalizePath(resolved)
+            try {
+                val intent = Intent(this@LibraryActivity, ReaderActivity::class.java).apply {
+                    putExtra("path", cleanPath)
+                    putExtra("jumpChapter", h.chapter)
+                    putExtra("jumpOffset", h.startChar)
+                    if (cleanPath.startsWith("content://")) {
+                        data = Uri.parse(cleanPath)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                }
+                startActivity(intent)
+            } catch (t: Throwable) {
+                toast(L10n.t("도서를 열 수 없습니다: ${t.message}", "Cannot open book: ${t.message}"))
+            }
         }
     }
 
@@ -2731,8 +2768,13 @@ class LibraryActivity : Activity() {
                 val pct = (b.progress * 100).toInt()
                 val sampleQuote = hl.firstOrNull { it.kind == 0 }?.quote ?: L10n.t("'${b.title}' 독서 진행률 $pct% 달성!", "'${b.title}' reading progress: $pct%!")
                 val sampleMemo = hl.firstOrNull { it.kind == 0 && it.note.isNotBlank() }?.note
+                val coverBmp = withContext(Dispatchers.IO) {
+                    b.coverPath?.let { p -> if (java.io.File(p).exists()) decodeSampledBitmap(p, 720, 1024) else null }
+                }
                 withContext(Dispatchers.Main) {
-                    val coverBmp = b.coverPath?.let { p -> if (java.io.File(p).exists()) android.graphics.BitmapFactory.decodeFile(p) else null }; AndroidShareHelper.showSnsShareDialog(this@LibraryActivity, b.title, b.author, sampleQuote, sampleMemo, isEink = !isLcd, coverBitmap = coverBmp)
+                    if (!isFinishing && !isDestroyed) {
+                        AndroidShareHelper.showSnsShareDialog(this@LibraryActivity, b.title, b.author, sampleQuote, sampleMemo, isEink = !isLcd, coverBitmap = coverBmp)
+                    }
                 }
             }
             return
@@ -2752,8 +2794,13 @@ class LibraryActivity : Activity() {
                 val pct = (b.progress * 100).toInt()
                 val sampleQuote = hl.firstOrNull { it.kind == 0 }?.quote ?: L10n.t("'${b.title}' 독서 진행률 $pct% 달성!", "'${b.title}' reading progress: $pct%!")
                 val sampleMemo = hl.firstOrNull { it.kind == 0 && it.note.isNotBlank() }?.note
+                val coverBmp = withContext(Dispatchers.IO) {
+                    b.coverPath?.let { p -> if (java.io.File(p).exists()) decodeSampledBitmap(p, 720, 1024) else null }
+                }
                 withContext(Dispatchers.Main) {
-                    val coverBmp = b.coverPath?.let { p -> if (java.io.File(p).exists()) android.graphics.BitmapFactory.decodeFile(p) else null }; AndroidShareHelper.showSnsShareDialog(this@LibraryActivity, b.title, b.author, sampleQuote, sampleMemo, isEink = !isLcd, coverBitmap = coverBmp)
+                    if (!isFinishing && !isDestroyed) {
+                        AndroidShareHelper.showSnsShareDialog(this@LibraryActivity, b.title, b.author, sampleQuote, sampleMemo, isEink = !isLcd, coverBitmap = coverBmp)
+                    }
                 }
             }
         }
@@ -2938,7 +2985,7 @@ class LibraryActivity : Activity() {
         }
     }
 
-    private fun showMainHighlightsDialog() {
+    private fun showMainHighlightsDialog(initialFilterPath: String? = null) {
         scope.launch {
             val allHl = withContext(Dispatchers.IO) { app.db.highlights().all() }
             if (allHl.isEmpty()) {
@@ -2957,7 +3004,7 @@ class LibraryActivity : Activity() {
                 val btnBorder = ReaderTheme.einkBtnBorder(isLcd, isDark)
 
                 lateinit var dlg: AlertDialog
-                var selectedFilterPath: String? = null
+                var selectedFilterPath: String? = initialFilterPath
 
                 fun filterHighlights(): List<HighlightEntity> {
                     return if (selectedFilterPath == null) allHl
@@ -2981,8 +3028,10 @@ class LibraryActivity : Activity() {
                     setPadding(0, 0, 0, dp(8))
                 }
 
+                val initFilterTitle = if (selectedFilterPath == null) L10n.t("전체", "All")
+                else (allBooks.find { it.path == selectedFilterPath || "file://${it.path}" == selectedFilterPath }?.title ?: File(selectedFilterPath!!).nameWithoutExtension).take(10)
                 lateinit var filterBtn: Button
-                filterBtn = pillButton(L10n.t("📚 도서: 전체 ▾", "📚 Book: All ▾"), inkCol, cardBg, cardBorder, strokePx) {
+                filterBtn = pillButton(L10n.t("📚 도서: $initFilterTitle ▾", "📚 Book: $initFilterTitle ▾"), inkCol, cardBg, cardBorder, strokePx) {
                     val distinctPaths = allHl.map { it.bookPath }.distinct()
                     val filterOptions = listOf(L10n.t("전체 도서 보기", "All Books")) + distinctPaths.map { path ->
                         val b = allBooks.find { it.path == path || "file://${it.path}" == path }
@@ -2996,7 +3045,7 @@ class LibraryActivity : Activity() {
                         else (allBooks.find { it.path == selectedFilterPath || "file://${it.path}" == selectedFilterPath }?.title ?: File(selectedFilterPath!!).nameWithoutExtension).take(10)
                         filterBtn.text = L10n.t("📚 도서: $curTitle ▾", "📚 Book: $curTitle ▾")
                         dlg.dismiss()
-                        showMainHighlightsDialog()
+                        showMainHighlightsDialog(selectedFilterPath)
                     }
                 }
 
@@ -3205,17 +3254,23 @@ class LibraryActivity : Activity() {
                         minimumHeight = dp(28)
                     }
                     val cardBtn = pillButton(L10n.t("📷 SNS", "📷 SNS"), inkCol, btnBg, btnBorder, strokePx) {
-                        val coverBmp = b?.coverPath?.let { p -> if (java.io.File(p).exists()) android.graphics.BitmapFactory.decodeFile(p) else null }
-                        AndroidShareHelper.showSnsShareDialog(
-                            this@LibraryActivity,
-                            bTitle,
-                            bAuthor,
-                            h.quote,
-                            h.note.ifBlank { null },
-                            isEink = !isLcd,
-                            onBack = { showMainHighlightsDialog() },
-                            coverBitmap = coverBmp
-                        )
+                        scope.launch {
+                            val coverBmp = withContext(Dispatchers.IO) {
+                                b?.coverPath?.let { p -> if (java.io.File(p).exists()) decodeSampledBitmap(p, 720, 1024) else null }
+                            }
+                            if (!isFinishing && !isDestroyed) {
+                                AndroidShareHelper.showSnsShareDialog(
+                                    this@LibraryActivity,
+                                    bTitle,
+                                    bAuthor,
+                                    h.quote,
+                                    h.note.ifBlank { null },
+                                    isEink = !isLcd,
+                                    onBack = { showMainHighlightsDialog(selectedFilterPath) },
+                                    coverBitmap = coverBmp
+                                )
+                            }
+                        }
                     }.apply {
                         setPtSize(7.8f)
                         setPadding(dp(8), dp(4), dp(8), dp(4))

@@ -44,9 +44,10 @@ class KeyEventDispatcher(private val prefs: Prefs, private val onAction: (Reader
 
     fun onKeyUp(code: Int, ev: KeyEvent): Boolean {
         if (longHandled.remove(code)) return true
-        val a = prefs.keyAction(code, false)
-        if (a == ReaderAction.NONE) return false
-        if (!ev.isCanceled) onAction(a)
+        val shortAction = prefs.keyAction(code, false)
+        val hasLongAction = prefs.keyAction(code, true) != ReaderAction.NONE
+        if (shortAction == ReaderAction.NONE) return hasLongAction
+        if (!ev.isCanceled) onAction(shortAction)
         return true
     }
 }
@@ -105,6 +106,8 @@ class FrontlightController(private val act: Activity, private val overlay: View,
     private val mainFilter = FrontlightFilterDrawable()
     private val dialogFilter = FrontlightFilterDrawable()
     private var dialogWindow: Window? = null
+    private var dialogAttachRunnable: Runnable? = null
+    private var dialogLayoutListener: View.OnLayoutChangeListener? = null
 
     var isEink: Boolean = false
         set(value) {
@@ -130,23 +133,34 @@ class FrontlightController(private val act: Activity, private val overlay: View,
         // Remove Android's artificial black backdrop dim so the user sees true page brightness & warmth
         win.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         val decor = win.decorView
-        decor.post {
-            dialogFilter.setBounds(0, 0, decor.width.coerceAtLeast(1), decor.height.coerceAtLeast(1))
-            decor.overlay.add(dialogFilter)
-            syncVisualState()
+        val attachRunnable = Runnable {
+            if (dialogWindow === win) {
+                dialogFilter.setBounds(0, 0, decor.width.coerceAtLeast(1), decor.height.coerceAtLeast(1))
+                decor.overlay.add(dialogFilter)
+                syncVisualState()
+            }
         }
-        decor.addOnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
+        val layoutListener = View.OnLayoutChangeListener { v, _, _, _, _, _, _, _, _ ->
             dialogFilter.setBounds(0, 0, v.width.coerceAtLeast(1), v.height.coerceAtLeast(1))
             dialogFilter.invalidateSelf()
         }
+        dialogAttachRunnable = attachRunnable
+        dialogLayoutListener = layoutListener
+        decor.post(attachRunnable)
+        decor.addOnLayoutChangeListener(layoutListener)
         syncVisualState()
     }
 
     fun detachDialogWindow() {
         val win = dialogWindow ?: return
         try {
-            win.decorView.overlay.remove(dialogFilter)
+            val decor = win.decorView
+            dialogAttachRunnable?.let { decor.removeCallbacks(it) }
+            dialogLayoutListener?.let { decor.removeOnLayoutChangeListener(it) }
+            decor.overlay.remove(dialogFilter)
         } catch (_: Throwable) {}
+        dialogAttachRunnable = null
+        dialogLayoutListener = null
         dialogWindow = null
     }
 
@@ -253,7 +267,9 @@ class FrontlightController(private val act: Activity, private val overlay: View,
 
         // Custom CTM broadcast if configured
         if (prefs.ctmBroadcastAction.isNotBlank()) {
-            act.sendBroadcast(Intent(prefs.ctmBroadcastAction).putExtra(prefs.ctmBroadcastExtra, w))
+            try {
+                act.sendBroadcast(Intent(prefs.ctmBroadcastAction).putExtra(prefs.ctmBroadcastExtra, w))
+            } catch (_: Throwable) {}
         }
         // Vendor E-Ink common frontlight intents
         try {

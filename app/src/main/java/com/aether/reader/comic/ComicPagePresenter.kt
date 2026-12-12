@@ -109,6 +109,9 @@ class ComicPagePresenter(
             slotBitmaps.remove(k)?.recycle()
         }
 
+        // Clear previous page pixels so letterbox/pillarbox margins never bleed through
+        targetBmp.eraseColor(bgColor)
+
         // Render target page
         val success = streamer.renderPage(
             pageIndex = vPage.rawPageIndex,

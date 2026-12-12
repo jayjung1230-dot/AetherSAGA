@@ -41,67 +41,72 @@ object GeminiApiClient {
         val cacheKey = "$prompt|$systemInstruction"
         responseCache[cacheKey]?.let { return@withContext it }
 
-        val urlStr = "$BASE_URL?key=$cleanKey"
-        val url = URL(urlStr)
+        val url = URL(BASE_URL)
         val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 12000
-        conn.readTimeout = 20000
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.doOutput = true
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 12000
+            conn.readTimeout = 20000
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("x-goog-api-key", cleanKey)
+            conn.doOutput = true
 
-        val contentsArray = JSONArray()
+            val contentsArray = JSONArray()
 
-        // System Instruction / Context turn
-        contentsArray.put(JSONObject().apply {
-            put("role", "user")
-            put("parts", JSONArray().apply { put(JSONObject().apply { put("text", systemInstruction) }) })
-        })
-        contentsArray.put(JSONObject().apply {
-            put("role", "model")
-            put("parts", JSONArray().apply { put(JSONObject().apply { put("text", "네, 해당 문맥을 분석하여 명쾌하고 지적인 통찰을 제공하겠습니다.") }) })
-        })
-
-        // User Query
-        contentsArray.put(JSONObject().apply {
-            put("role", "user")
-            put("parts", JSONArray().apply { put(JSONObject().apply { put("text", prompt) }) })
-        })
-
-        val payload = JSONObject().apply {
-            put("contents", contentsArray)
-            put("generationConfig", JSONObject().apply {
-                put("temperature", temperature)
-                put("maxOutputTokens", maxTokens)
+            // System Instruction / Context turn
+            contentsArray.put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", systemInstruction) }) })
             })
-        }
+            contentsArray.put(JSONObject().apply {
+                put("role", "model")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", "네, 해당 문맥을 분석하여 명쾌하고 지적인 통찰을 제공하겠습니다.") }) })
+            })
 
-        conn.outputStream.use { os ->
-            os.write(payload.toString().toByteArray(Charsets.UTF_8))
-            os.flush()
-        }
+            // User Query
+            contentsArray.put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", prompt) }) })
+            })
 
-        val code = conn.responseCode
-        if (code == 200) {
-            val respStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(respStr)
-            val candidates = json.getJSONArray("candidates")
-            val text = candidates.getJSONObject(0)
-                .getJSONObject("content")
-                .getJSONArray("parts")
-                .getJSONObject(0)
-                .getString("text")
-                .trim()
-            responseCache[cacheKey] = text
-            text
-        } else {
-            val errStr = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "HTTP $code"
-            val errorMsg = try {
-                JSONObject(errStr).getJSONObject("error").getString("message")
-            } catch (_: Throwable) {
-                errStr
+            val payload = JSONObject().apply {
+                put("contents", contentsArray)
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", temperature)
+                    put("maxOutputTokens", maxTokens)
+                })
             }
-            throw IOException("Gemini API ($code): $errorMsg")
+
+            conn.outputStream.use { os ->
+                os.write(payload.toString().toByteArray(Charsets.UTF_8))
+                os.flush()
+            }
+
+            val code = conn.responseCode
+            if (code == 200) {
+                val respStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(respStr)
+                val text = json.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text", "")
+                    ?.trim()
+                if (text.isNullOrEmpty()) throw IOException("Empty or safety-blocked response from Gemini API")
+                responseCache[cacheKey] = text
+                text
+            } else {
+                val errStr = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "HTTP $code"
+                val errorMsg = try {
+                    JSONObject(errStr).optJSONObject("error")?.optString("message")?.ifBlank { errStr } ?: errStr
+                } catch (_: Throwable) {
+                    errStr
+                }
+                throw IOException("Gemini API ($code): $errorMsg")
+            }
+        } finally {
+            conn.disconnect()
         }
     }
 

@@ -51,7 +51,10 @@ object HighlightsZipExporter {
             if (distinctBooks.size > 1) {
                 sb.appendLine("• 포함 도서 (${distinctBooks.size}권):")
                 distinctBooks.forEachIndexed { idx, b ->
-                    val bCount = highlights.count { it.bookTitle == b.first || (it.bookTitle.isBlank() && b.first == bookTitle) }
+                    val bCount = highlights.count {
+                        (it.bookTitle.ifBlank { bookTitle }).trim() == b.first &&
+                        (it.bookAuthor.ifBlank { bookAuthor }).trim() == b.second
+                    }
                     val auth = if (b.second.isNotBlank()) " (${b.second})" else ""
                     sb.appendLine("  ${idx + 1}. 《${b.first}》$auth - ${bCount}건")
                 }

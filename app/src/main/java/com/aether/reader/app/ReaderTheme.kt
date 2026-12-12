@@ -121,8 +121,10 @@ fun android.app.AlertDialog.showWithOptimalWidth(
     context: Context,
     enforceBalancedMargins: Boolean = false,
     customHeight: Int? = null,
-    onBack: (() -> Unit)? = null
+    onBack: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null
 ): android.app.AlertDialog {
+    if (context is android.app.Activity && (context.isFinishing || context.isDestroyed)) return this
     show()
     val w = window ?: return this
 
@@ -216,9 +218,12 @@ fun android.app.AlertDialog.showWithOptimalWidth(
 
     applyOptimalBounds()
 
+    val dialogRef = java.lang.ref.WeakReference(this)
     ActiveDialogRegistry.register(this) {
-        w.decorView.post {
-            if (isShowing) {
+        val dlg = dialogRef.get() ?: return@register
+        val win = dlg.window ?: return@register
+        win.decorView.post {
+            if (dlg.isShowing) {
                 applyOptimalBounds()
             }
         }
@@ -266,10 +271,7 @@ fun android.app.AlertDialog.showWithOptimalWidth(
 
     // LCD/OLED uniform brightness synchronization
     val app = context.applicationContext as? com.aether.reader.App
-    val isLcd = app?.prefs?.let { prefs ->
-        val kind = prefs.forcedKind.ifBlank { app.hardware.spec.displayKind.name }
-        kind == "LCD_OLED" || app.hardware.spec.isTablet
-    } ?: false
+    val isLcd = app?.isLcdMode() ?: false
 
     if (isLcd && app != null && !app.prefs.followSystemBrightness) {
         val b = app.prefs.brightness.coerceIn(0.01f, 1f)
@@ -289,6 +291,7 @@ fun android.app.AlertDialog.showWithOptimalWidth(
                 fl?.detachDialogWindow()
             } catch (_: Throwable) {}
         }
+        onDismiss?.invoke()
     }
 
     if (context is ReaderActivity) {

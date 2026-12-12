@@ -40,7 +40,8 @@ data class DashboardResult(
 )
 
 object StatsAggregator {
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    private val dateFormatLocal = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd", Locale.US) }
+    private fun formatDate(date: Date): String = dateFormatLocal.get()!!.format(date)
 
     fun formatWeeklyLabel(date: Date, isKorean: Boolean = com.aether.reader.data.L10n.isKorean): String {
         return if (isKorean) {
@@ -66,15 +67,20 @@ object StatsAggregator {
             StatsPeriod.WEEKLY -> {
                 val days = mutableListOf<String>()
                 val dayLabels = mutableListOf<String>()
+                var weekendMin = 0
                 // 7 days ending on baseDate
                 for (i in 6 downTo 0) {
                     val c = Calendar.getInstance().apply {
                         time = baseDate
                         add(Calendar.DAY_OF_YEAR, -i)
                     }
-                    val dStr = dateFormat.format(c.time)
+                    val dStr = formatDate(c.time)
                     days.add(dStr)
                     dayLabels.add(formatWeeklyLabel(c.time))
+                    val dow = c.get(Calendar.DAY_OF_WEEK)
+                    if (dow == Calendar.SATURDAY || dow == Calendar.SUNDAY) {
+                        weekendMin += map[dStr]?.minutes ?: 0
+                    }
                 }
 
                 val points = days.mapIndexed { idx, dStr ->
@@ -95,7 +101,7 @@ object StatsAggregator {
                 val unit = if (metric == StatsMetric.TIME) (if (L10n.isKorean) "분" else "m") else "p"
 
                 val maxDayDesc = if (maxDay != null && maxDay.value > 0) "${maxDay.label} (${maxDay.value}$unit)" else "-"
-                val insight = buildWeeklyInsight(points, totalMin, totalPgs, streak)
+                val insight = buildWeeklyInsight(weekendMin, totalMin, totalPgs, streak)
 
                 return DashboardResult(
                     period = period,
@@ -127,7 +133,7 @@ object StatsAggregator {
                             time = baseDate
                             add(Calendar.DAY_OF_YEAR, -d)
                         }
-                        val dStr = dateFormat.format(c.time)
+                        val dStr = formatDate(c.time)
                         val r = map[dStr]
                         wMin += r?.minutes ?: 0
                         wPgs += r?.pages ?: 0
@@ -268,7 +274,7 @@ object StatsAggregator {
                 time = baseDate
                 add(Calendar.DAY_OF_YEAR, -i)
             }
-            val dStr = dateFormat.format(c.time)
+            val dStr = formatDate(c.time)
             val r = map[dStr]
             if (r != null && (r.minutes > 0 || r.pages > 0)) {
                 streak++
@@ -299,15 +305,14 @@ object StatsAggregator {
         }
     }
 
-    private fun buildWeeklyInsight(points: List<StatsPoint>, totalMin: Int, totalPgs: Int, streak: Int): String {
+    private fun buildWeeklyInsight(weekendMin: Int, totalMin: Int, totalPgs: Int, streak: Int): String {
         if (totalMin <= 0 && totalPgs <= 0) {
             return L10n.t(
                 "오늘부터 책을 열고 독서 습관을 시작해 보세요!",
                 "Open a book today and start your reading habit!"
             )
         }
-        val weekendMin = (points.getOrNull(5)?.value ?: 0) + (points.getOrNull(6)?.value ?: 0)
-        val weekdayMin = totalMin - weekendMin
+        val weekdayMin = (totalMin - weekendMin).coerceAtLeast(0)
         return when {
             streak >= 3 -> L10n.t(
                 "${streak}일 연속으로 꾸준히 독서를 이어가고 계십니다! 🔥",

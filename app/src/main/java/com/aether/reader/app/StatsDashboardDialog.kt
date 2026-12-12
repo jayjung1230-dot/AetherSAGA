@@ -113,7 +113,7 @@ object StatsDashboardDialog {
     }
 
     fun show(activity: Activity, app: App, isEink: Boolean, onBack: (() -> Unit)? = null) {
-        val scope = CoroutineScope(Dispatchers.Main)
+        val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
         val density = activity.resources.displayMetrics.density
         fun dp(v: Float): Int = (v * density).toInt()
 
@@ -863,7 +863,7 @@ object StatsDashboardDialog {
         dlg = AlertDialog.Builder(activity)
             .setView(dialogRoot)
             .create()
-        dlg.showWithOptimalWidth(activity, enforceBalancedMargins = true, onBack = onBack)
+        dlg.showWithOptimalWidth(activity, enforceBalancedMargins = true, onBack = onBack, onDismiss = { scope.coroutineContext[kotlinx.coroutines.Job]?.cancel() })
 
         // Load data from DB in background
         scope.launch {
@@ -883,11 +883,20 @@ object StatsDashboardDialog {
                     .forEach { b -> computeExactBookPagesOnIo(b) }
                 list
             }
+            if (activity.isFinishing || activity.isDestroyed || !dlg.isShowing) return@launch
             val todayStr = app.prefs.statsDate.ifBlank {
                 java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(Date())
             }
             val merged = dbRecords.toMutableList()
-            if (merged.none { it.date == todayStr } && (app.prefs.todayMinutes > 0 || app.prefs.todayPages > 0)) {
+            val existingIdx = merged.indexOfFirst { it.date == todayStr }
+            if (existingIdx >= 0) {
+                val ex = merged[existingIdx]
+                merged[existingIdx] = DailyReadingStatsEntity(
+                    todayStr,
+                    maxOf(ex.minutes, app.prefs.todayMinutes),
+                    maxOf(ex.pages, app.prefs.todayPages)
+                )
+            } else if (app.prefs.todayMinutes > 0 || app.prefs.todayPages > 0) {
                 merged.add(DailyReadingStatsEntity(todayStr, app.prefs.todayMinutes, app.prefs.todayPages))
             }
             cachedRecords = merged

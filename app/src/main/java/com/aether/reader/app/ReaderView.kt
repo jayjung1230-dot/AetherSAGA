@@ -41,17 +41,32 @@ class ReaderView(ctx: Context) : View(ctx) {
     var readingRulerEnabled: Boolean = false
     var isEinkDisplay: Boolean = true
     var rulerSentenceRects: List<RectF>? = null
-        set(v) { field = v; invalidate() }
+        set(v) { if (field == v) return; field = v; invalidate() }
     var ttsHighlightRects: List<RectF>? = null
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            rebuildUnionPath(cachedTtsPath, v, padY = 1f)
+            invalidate()
+        }
     var rulerY: Float = -1f
-        set(v) { field = v; invalidate() }
+        set(v) { if (field == v) return; field = v; invalidate() }
     var selectionRects: List<RectF>? = null
-        set(v) { field = v; invalidate() }
+        set(v) {
+            if (field == v) return
+            field = v
+            rebuildUnionPath(cachedSelectionPath, v, padY = 0f)
+            invalidate()
+        }
     var pomodoroText: String = ""
-        set(v) { field = v; invalidate() }
+        set(v) { if (field == v) return; field = v; invalidate() }
     var progressRatio: Float = 0f
-        set(v) { field = v.coerceIn(0f, 1f); invalidate() }
+        set(v) {
+            val clamped = v.coerceIn(0f, 1f)
+            if (field == clamped) return
+            field = clamped
+            invalidate()
+        }
 
     var listener: Listener? = null
     var bg: Int = ReaderTheme.EINK_PAPER
@@ -59,9 +74,9 @@ class ReaderView(ctx: Context) : View(ctx) {
     var transition = PageTransition.INSTANT
     var durationMs = 0
     var statusChapter: String = ""
-        set(v) { field = v; invalidate() }
+        set(v) { if (field == v) return; field = v; cachedEllipsizedChapter = null; invalidate() }
     var statusProgress: String = ""
-        set(v) { field = v; invalidate() }
+        set(v) { if (field == v) return; field = v; invalidate() }
 
     private var current: Bitmap? = null
     private var shownCopy: Bitmap? = null
@@ -70,24 +85,52 @@ class ReaderView(ctx: Context) : View(ctx) {
     private var animDir = 1
     private var t = 1f
 
-    // Modern Book footer paints
-    private val footerPaintLeft = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val footerPaintRight = Paint(Paint.ANTI_ALIAS_FLAG)
+    // Modern Book footer paints & cached Typefaces (zero allocations in onDraw)
+    private val footerTypefaceLeft = Typeface.create("sans-serif", Typeface.NORMAL)
+    private val footerTypefaceRight = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    private val footerPaintLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = footerTypefaceLeft
+        textAlign = Paint.Align.LEFT
+    }
+    private val footerPaintRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        typeface = footerTypefaceRight
+        textAlign = Paint.Align.RIGHT
+    }
     private val progressTrackPaint = Paint()
     private val progressFillPaint = Paint()
     private val rulerPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val reusableScalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val reusableDstRect = RectF()
     private val shadow = Paint()
     private val handler = Handler(Looper.getMainLooper())
 
-    // Zero-allocation reusable drawing components
-    private val reusableUnionPath = Path()
+    // Zero-allocation reusable drawing components & cached union paths
+    private val cachedSelectionPath = Path()
+    private val cachedTtsPath = Path()
     private val reusableTmpPath = Path()
     private val reusableFocusPath = Path()
     private val ttsBgPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ttsLinePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val spotlightHlPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var cachedEllipsizedChapter: String? = null
+    private var cachedEllipsizeWidth: Int = -1
+    private var lastRulerMoveMs: Long = 0L
+
+    private fun rebuildUnionPath(target: Path, rects: List<RectF>?, padY: Float) {
+        target.reset()
+        if (rects.isNullOrEmpty()) return
+        val dens = resources.displayMetrics.density
+        for (r in rects) {
+            reusableTmpPath.reset()
+            reusableTmpPath.addRoundRect(
+                r.left - 2f * dens, r.top - padY * dens,
+                r.right + 2f * dens, r.bottom + padY * dens,
+                3f * dens, 3f * dens, Path.Direction.CW
+            )
+            if (target.isEmpty) target.set(reusableTmpPath) else target.op(reusableTmpPath, Path.Op.UNION)
+        }
+    }
 
     fun clearPage() {
         activeAnim?.cancel()
@@ -98,7 +141,7 @@ class ReaderView(ctx: Context) : View(ctx) {
         invalidate()
     }
 
-    /** dir: +1 forward, -1 backward, 0 no animation. Instant page turn (all page curl/slide animations removed). */
+    /** dir: +1 forward, -1 backward, 0 no animation. Instant page turn (single invalidate for crisp E-Ink). */
     fun showPage(bmp: Bitmap, dir: Int) {
         activeAnim?.cancel()
         activeAnim = null
@@ -108,11 +151,12 @@ class ReaderView(ctx: Context) : View(ctx) {
         outgoing = null
         shownCopy = null
         t = 1f
+        cachedSelectionPath.reset()
+        cachedTtsPath.reset()
         selectionRects = null
         rulerSentenceRects = null
         ttsHighlightRects = null
         invalidate()
-        postInvalidateOnAnimation()
     }
 
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
@@ -123,6 +167,7 @@ class ReaderView(ctx: Context) : View(ctx) {
     override fun onDraw(c: Canvas) {
         c.drawColor(bg)
         val cur = current ?: return
+        if (cur.isRecycled) return
         val w = width.toFloat()
         val h = height.toFloat()
         val dens = resources.displayMetrics.density
@@ -136,8 +181,8 @@ class ReaderView(ctx: Context) : View(ctx) {
             val dh = cur.height * scale
             val dx = (w - dw) / 2f
             val dy = (h - dh) / 2f
-            val dst = RectF(dx, dy, dx + dw, dy + dh)
-            c.drawBitmap(cur, null, dst, reusableScalePaint)
+            reusableDstRect.set(dx, dy, dx + dw, dy + dh)
+            c.drawBitmap(cur, null, reusableDstRect, reusableScalePaint)
         }
 
         // Drag-to-select visual selection overlay (real-time feedback)
@@ -150,14 +195,8 @@ class ReaderView(ctx: Context) : View(ctx) {
             } else {
                 0x444A90E2 // Translucent modern blue for LCD/OLED
             }
-            // Union all rects into one path so adjacent/overlapping lines are filled exactly once (no darker overlaps).
-            reusableUnionPath.reset()
-            for (r in selRects) {
-                reusableTmpPath.reset()
-                reusableTmpPath.addRoundRect(r.left - 2f * dens, r.top, r.right + 2f * dens, r.bottom, 3f * dens, 3f * dens, Path.Direction.CW)
-                if (reusableUnionPath.isEmpty) reusableUnionPath.set(reusableTmpPath) else reusableUnionPath.op(reusableTmpPath, Path.Op.UNION)
-            }
-            c.drawPath(reusableUnionPath, selectionPaint)
+            // Draw pre-computed union path (zero Path.Op.UNION work inside onDraw)
+            c.drawPath(cachedSelectionPath, selectionPaint)
             // Selection underline guide
             selectionPaint.style = Paint.Style.STROKE
             selectionPaint.strokeWidth = 2f * dens
@@ -184,16 +223,10 @@ class ReaderView(ctx: Context) : View(ctx) {
                     c.drawLine(r.left, r.bottom + 1.5f * dens, r.right, r.bottom + 1.5f * dens, ttsLinePaint)
                 }
             } else {
-                // LCD/OLED: Warm amber soft highlight
+                // LCD/OLED: Warm amber soft highlight (pre-computed union path)
                 ttsBgPaint.style = Paint.Style.FILL
                 ttsBgPaint.color = 0x55FFD54F.toInt() // Soft warm amber
-                reusableUnionPath.reset()
-                for (r in ttsRects) {
-                    reusableTmpPath.reset()
-                    reusableTmpPath.addRoundRect(r.left - 2f * dens, r.top - 1f * dens, r.right + 2f * dens, r.bottom + 1f * dens, 3f * dens, 3f * dens, Path.Direction.CW)
-                    if (reusableUnionPath.isEmpty) reusableUnionPath.set(reusableTmpPath) else reusableUnionPath.op(reusableTmpPath, Path.Op.UNION)
-                }
-                c.drawPath(reusableUnionPath, ttsBgPaint)
+                c.drawPath(cachedTtsPath, ttsBgPaint)
             }
         }
 
@@ -268,28 +301,27 @@ class ReaderView(ctx: Context) : View(ctx) {
         val isLight = (fg == Color.BLACK || fg == ReaderTheme.EINK_INK)
 
         val onePtPx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_PT, 1f, resources.displayMetrics)
-        footerPaintLeft.apply {
-            color = if (isLight) ReaderTheme.EINK_MUTED else ReaderTheme.DARK_MUTED
-            textSize = resources.displayMetrics.scaledDensity * 11.5f + onePtPx
-            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-            textAlign = Paint.Align.LEFT
-        }
-
-        footerPaintRight.apply {
-            color = footerPaintLeft.color
-            textSize = footerPaintLeft.textSize
-            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
-            textAlign = Paint.Align.RIGHT
-        }
+        val footerTextSize = resources.displayMetrics.scaledDensity * 11.5f + onePtPx
+        val footerColor = if (isLight) ReaderTheme.EINK_MUTED else ReaderTheme.DARK_MUTED
+        footerPaintLeft.color = footerColor
+        footerPaintLeft.textSize = footerTextSize
+        footerPaintRight.color = footerColor
+        footerPaintRight.textSize = footerTextSize
 
         if (statusChapter.isNotEmpty()) {
             val maxChLen = (w * 0.52f)
-            var dispChapter = statusChapter
-            if (footerPaintLeft.measureText(dispChapter) > maxChLen) {
-                while (dispChapter.length > 4 && footerPaintLeft.measureText("$dispChapter…") > maxChLen) {
-                    dispChapter = dispChapter.dropLast(1)
+            val dispChapter = if (cachedEllipsizedChapter != null && cachedEllipsizeWidth == width) {
+                cachedEllipsizedChapter!!
+            } else {
+                android.text.TextUtils.ellipsize(
+                    statusChapter,
+                    android.text.TextPaint(footerPaintLeft),
+                    maxChLen,
+                    android.text.TextUtils.TruncateAt.END
+                ).toString().also {
+                    cachedEllipsizedChapter = it
+                    cachedEllipsizeWidth = width
                 }
-                dispChapter = "$dispChapter…"
             }
             c.drawText(dispChapter, marginX, footerY, footerPaintLeft)
         }
@@ -319,6 +351,13 @@ class ReaderView(ctx: Context) : View(ctx) {
             try { performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS) } catch (_: Throwable) {}
             listener?.onSelectionStart(downX.toInt(), downY.toInt())
         }
+    }
+
+    override fun onDetachedFromWindow() {
+        handler?.removeCallbacks(longRunnable)
+        activeAnim?.cancel()
+        activeAnim = null
+        super.onDetachedFromWindow()
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
@@ -366,9 +405,13 @@ class ReaderView(ctx: Context) : View(ctx) {
                     listener?.onSelectionDrag(e.x.toInt(), e.y.toInt())
                     return true
                 }
-                if (readingRulerEnabled && (abs(dy) > slop || abs(dx) > slop) && downX in (width * 0.08f)..(width * 0.92f)) {
-                    rulerY = e.y
-                    listener?.onRulerMove(e.x, e.y)
+                if (readingRulerEnabled && mode == 0 && (abs(dy) > slop || abs(dx) > slop) && downX in (width * 0.08f)..(width * 0.92f)) {
+                    val now = System.currentTimeMillis()
+                    if (!isEinkDisplay || now - lastRulerMoveMs >= 130L) {
+                        lastRulerMoveMs = now
+                        rulerY = e.y
+                        listener?.onRulerMove(e.x, e.y)
+                    }
                 }
                 if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
                     handler.removeCallbacks(longRunnable)

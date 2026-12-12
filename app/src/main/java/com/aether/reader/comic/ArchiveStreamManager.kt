@@ -63,42 +63,52 @@ class ArchiveStreamManager(
 
             // 2. PDF Scanned comic archive
             ext == "pdf" -> {
-                val pfd = if (clean.startsWith("content://") && context != null) {
-                    context.contentResolver.openFileDescriptor(Uri.parse(clean), "r")
-                } else {
-                    ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                }
-                pdfPfd = pfd
-                if (pfd != null) {
-                    val renderer = PdfRenderer(pfd)
-                    pdfRenderer = renderer
-                    pages = (0 until renderer.pageCount).map { idx ->
-                        ComicPageEntry(idx, "Page ${idx + 1}", 1000L)
+                try {
+                    val pfd = if (clean.startsWith("content://") && context != null) {
+                        context.contentResolver.openFileDescriptor(Uri.parse(clean), "r")
+                    } else {
+                        ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
                     }
-                } else {
-                    pages = emptyList()
+                    pdfPfd = pfd
+                    if (pfd != null) {
+                        val renderer = PdfRenderer(pfd)
+                        pdfRenderer = renderer
+                        pages = (0 until renderer.pageCount).map { idx ->
+                            ComicPageEntry(idx, "Page ${idx + 1}", 1000L)
+                        }
+                    } else {
+                        pages = emptyList()
+                    }
+                } catch (t: Throwable) {
+                    close()
+                    throw t
                 }
             }
 
             // 3. Zip / CBZ / CBR / ZIP / 7Z archive streaming
             else -> {
-                val zip = ZipFile(f)
-                zipFile = zip
-                val allowedExts = setOf("jpg", "jpeg", "png", "webp", "avif", "bmp", "gif")
-                val entriesList = ArrayList<ZipEntry>()
-                val en: Enumeration<out ZipEntry> = zip.entries()
-                while (en.hasMoreElements()) {
-                    val entry = en.nextElement()
-                    if (!entry.isDirectory) {
-                        val eExt = entry.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                        if (eExt in allowedExts && !entry.name.contains("__MACOSX")) {
-                            entriesList.add(entry)
+                try {
+                    val zip = ZipFile(f)
+                    zipFile = zip
+                    val allowedExts = setOf("jpg", "jpeg", "png", "webp", "avif", "bmp", "gif")
+                    val entriesList = ArrayList<ZipEntry>()
+                    val en: Enumeration<out ZipEntry> = zip.entries()
+                    while (en.hasMoreElements()) {
+                        val entry = en.nextElement()
+                        if (!entry.isDirectory) {
+                            val eExt = entry.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+                            if (eExt in allowedExts && !entry.name.contains("__MACOSX")) {
+                                entriesList.add(entry)
+                            }
                         }
                     }
-                }
-                entriesList.sortWith(Comparator { a, b -> naturalCompare(a.name, b.name) })
-                pages = entriesList.mapIndexed { idx, entry ->
-                    ComicPageEntry(idx, entry.name, entry.size)
+                    entriesList.sortWith(Comparator { a, b -> naturalCompare(a.name, b.name) })
+                    pages = entriesList.mapIndexed { idx, entry ->
+                        ComicPageEntry(idx, entry.name, entry.size)
+                    }
+                } catch (t: Throwable) {
+                    close()
+                    throw t
                 }
             }
         }
@@ -147,7 +157,18 @@ class ArchiveStreamManager(
                         postScale(scale, scale)
                         postTranslate(dx, dy)
                     }
-                    page.render(targetBmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    if (targetBmp.config == Bitmap.Config.ARGB_8888) {
+                        page.render(targetBmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    } else {
+                        val tmp = Bitmap.createBitmap(targetBmp.width, targetBmp.height, Bitmap.Config.ARGB_8888)
+                        try {
+                            tmp.eraseColor(android.graphics.Color.WHITE)
+                            page.render(tmp, null, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            android.graphics.Canvas(targetBmp).drawBitmap(tmp, 0f, 0f, null)
+                        } finally {
+                            if (!tmp.isRecycled) tmp.recycle()
+                        }
+                    }
                 }
                 true
             } catch (_: Throwable) {
@@ -201,9 +222,9 @@ class ArchiveStreamManager(
             reqHeight = 420,
             preferRgb565 = true
         ) ?: run {
-            // Check PDF cover
+            // Check PDF cover (PdfRenderer strictly requires ARGB_8888)
             val renderer = pdfRenderer ?: return null
-            val bmp = Bitmap.createBitmap(300, 420, Bitmap.Config.RGB_565)
+            val bmp = Bitmap.createBitmap(300, 420, Bitmap.Config.ARGB_8888)
             bmp.eraseColor(android.graphics.Color.WHITE)
             try {
                 renderer.openPage(0).use { page ->

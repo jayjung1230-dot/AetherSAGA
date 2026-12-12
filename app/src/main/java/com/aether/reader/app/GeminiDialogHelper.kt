@@ -224,8 +224,10 @@ object GeminiDialogHelper {
         }
         root.addView(contentBox)
 
-        // Analysis Execution
-        Handler(Looper.getMainLooper()).postDelayed({
+        val dialogScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
+        val prepHandler = Handler(Looper.getMainLooper())
+        val prepRunnable = Runnable {
+            if (activity.isFinishing || activity.isDestroyed) return@Runnable
             val analysis = GeminiContextAnalyzer.analyze(cleanTitle, cleanAuthor, cleanChapter, quote)
             loadingBox.visibility = View.GONE
             contentBox.visibility = View.VISIBLE
@@ -248,17 +250,22 @@ object GeminiDialogHelper {
                 accentCol = accentCol,
                 dp = ::dp,
                 prefs = prefs,
+                dialogScope = dialogScope,
                 onDismiss = { dlg.dismiss() },
                 onSearchInBook = onSearchInBook,
                 onSaveMemo = onSaveMemo,
                 onShareQuote = onShareQuote
             )
-        }, 900L) // 0.9s smooth preparation
+        }
+        prepHandler.postDelayed(prepRunnable, 900L) // 0.9s smooth preparation
 
         dlg = AlertDialog.Builder(activity)
             .setView(dialogRoot)
             .create()
-        dlg.showWithOptimalWidth(activity, enforceBalancedMargins = true)
+        dlg.showWithOptimalWidth(activity, enforceBalancedMargins = true, onDismiss = {
+            prepHandler.removeCallbacks(prepRunnable)
+            dialogScope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+        })
     }
 
     private fun populateContent(
@@ -279,6 +286,7 @@ object GeminiDialogHelper {
         accentCol: Int,
         dp: (Int) -> Int,
         prefs: com.aether.reader.data.Prefs,
+        dialogScope: CoroutineScope,
         onDismiss: () -> Unit,
         onSearchInBook: ((keyword: String) -> Unit)?,
         onSaveMemo: ((note: String) -> Unit)?,
@@ -465,14 +473,19 @@ object GeminiDialogHelper {
             chatMessagesBox.addView(loadingRow)
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
 
-            CoroutineScope(Dispatchers.Main).launch {
+            val historySnapshot = conversationHistory.toList()
+            dialogScope.launch {
                 try {
-                    val reply = callGeminiRestApi(apiKey, bookTitle, bookAuthor, chapterTitle, quote, conversationHistory)
+                    val reply = callGeminiRestApi(apiKey, bookTitle, bookAuthor, chapterTitle, quote, historySnapshot)
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
                     chatMessagesBox.removeView(loadingRow)
                     conversationHistory.add(ChatMessage("model", reply, false))
                     renderBubbles()
                     scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
                 } catch (e: Throwable) {
+                    if (activity.isFinishing || activity.isDestroyed) return@launch
                     chatMessagesBox.removeView(loadingRow)
                     val errorMsg = L10n.t(
                         "⚠️ 응답 오류: ${e.message}\n(하단의 [외부 앱 토론]으로 바로 이어갈 수 있습니다.)",
@@ -606,27 +619,34 @@ object GeminiDialogHelper {
             val aiA = conversationHistory.findLast { !it.isUser }?.text
                 ?: analysis.summary
 
-            val cardBmp = com.aether.reader.features.gemini.DiscussionCardSynthesizer.renderDiscussionCard(
-                bookTitle = bookTitle,
-                bookAuthor = bookAuthor,
-                quote = quote,
-                userQuery = userQ,
-                distilledInsight = aiA
-            )
-
             com.aether.reader.data.AndroidShareHelper.showSnsTargetPicker(
                 activity = activity,
                 dialogTitle = L10n.t("✨ Gemini 독서 토론 1080p 카드 공유", "Share Discussion Card"),
                 subtitle = "《$bookTitle》 — " + L10n.t("독자와 AI가 나눈 사유", "Reader & AI Dialogue"),
                 isEink = false
             ) { target ->
-                com.aether.reader.data.AndroidShareHelper.dispatchCustomCardSns(
-                    activity = activity,
-                    target = target,
-                    cardBitmap = cardBmp,
-                    shareText = "[Aether SAGA] 《$bookTitle》 " + L10n.t("독서 토론", "Reading Dialogue") + "\n#AetherSAGA #독서토론 #GeminiAI",
-                    isStory = false
-                )
+                CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main).launch {
+                    val cardBmp = withContext(Dispatchers.Default) {
+                        com.aether.reader.features.gemini.DiscussionCardSynthesizer.renderDiscussionCard(
+                            bookTitle = bookTitle,
+                            bookAuthor = bookAuthor,
+                            quote = quote,
+                            userQuery = userQ,
+                            distilledInsight = aiA
+                        )
+                    }
+                    if (activity.isFinishing || activity.isDestroyed) {
+                        if (!cardBmp.isRecycled) cardBmp.recycle()
+                        return@launch
+                    }
+                    com.aether.reader.data.AndroidShareHelper.dispatchCustomCardSns(
+                        activity = activity,
+                        target = target,
+                        cardBitmap = cardBmp,
+                        shareText = "[Aether SAGA] 《$bookTitle》 " + L10n.t("독서 토론", "Reading Dialogue") + "\n#AetherSAGA #독서토론 #GeminiAI",
+                        isStory = false
+                    )
+                }
             }
         }.apply {
             setPtSize(8f)
@@ -734,65 +754,77 @@ object GeminiDialogHelper {
         history: List<ChatMessage>
     ): String = withContext(Dispatchers.IO) {
         val model = "gemini-1.5-flash"
-        val urlStr = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent?key=$apiKey"
+        val urlStr = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
         val url = URL(urlStr)
         val conn = url.openConnection() as HttpURLConnection
-        conn.requestMethod = "POST"
-        conn.connectTimeout = 15000
-        conn.readTimeout = 25000
-        conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-        conn.doOutput = true
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 25000
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("x-goog-api-key", apiKey.trim())
+            conn.doOutput = true
 
-        val systemInstruction = "당신은 도서 《$bookTitle》(저자: $bookAuthor, 챕터: $chapterTitle)의 지적인 독서 어시스턴트입니다. 인용구: \"$quote\". 문맥을 고려하여 명쾌하고 깊이 있는 통찰을 한국어로 친절하게 제공하세요."
-        val contentsArray = JSONArray()
+            val systemInstruction = "당신은 도서 《$bookTitle》(저자: $bookAuthor, 챕터: $chapterTitle)의 지적인 독서 어시스턴트입니다. 인용구: \"$quote\". 문맥을 고려하여 명쾌하고 깊이 있는 통찰을 한국어로 친절하게 제공하세요."
+            val contentsArray = JSONArray()
 
-        val sysTurn = JSONObject().apply {
-            put("role", "user")
-            put("parts", JSONArray().apply { put(JSONObject().apply { put("text", systemInstruction) }) })
-        }
-        contentsArray.put(sysTurn)
-
-        val ackTurn = JSONObject().apply {
-            put("role", "model")
-            put("parts", JSONArray().apply { put(JSONObject().apply { put("text", "네, 《$bookTitle》의 해당 문맥에 맞추어 유익하고 명쾌한 독서 해설과 토론을 진행하겠습니다.") }) })
-        }
-        contentsArray.put(ackTurn)
-
-        for (m in history) {
-            val turn = JSONObject().apply {
-                put("role", if (m.isUser) "user" else "model")
-                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", m.text) }) })
+            val sysTurn = JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", systemInstruction) }) })
             }
-            contentsArray.put(turn)
-        }
+            contentsArray.put(sysTurn)
 
-        val payload = JSONObject().apply {
-            put("contents", contentsArray)
-            put("generationConfig", JSONObject().apply {
-                put("temperature", 0.7)
-                put("maxOutputTokens", 1000)
-            })
-        }
-
-        conn.outputStream.use { os ->
-            os.write(payload.toString().toByteArray(Charsets.UTF_8))
-            os.flush()
-        }
-
-        val code = conn.responseCode
-        if (code == 200) {
-            val respStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(respStr)
-            val candidates = json.getJSONArray("candidates")
-            candidates.getJSONObject(0).getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text").trim()
-        } else {
-            val errStr = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "HTTP $code"
-            val errorMsg = try {
-                JSONObject(errStr).getJSONObject("error").getString("message")
-            } catch (_: Throwable) {
-                errStr
+            val ackTurn = JSONObject().apply {
+                put("role", "model")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", "네, 《$bookTitle》의 해당 문맥에 맞추어 유익하고 명쾌한 독서 해설과 토론을 진행하겠습니다.") }) })
             }
-            throw IOException("Gemini API ($code): $errorMsg")
+            contentsArray.put(ackTurn)
+
+            for (m in history) {
+                val turn = JSONObject().apply {
+                    put("role", if (m.isUser) "user" else "model")
+                    put("parts", JSONArray().apply { put(JSONObject().apply { put("text", m.text) }) })
+                }
+                contentsArray.put(turn)
+            }
+
+            val payload = JSONObject().apply {
+                put("contents", contentsArray)
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", 0.7)
+                    put("maxOutputTokens", 1000)
+                })
+            }
+
+            conn.outputStream.use { os ->
+                os.write(payload.toString().toByteArray(Charsets.UTF_8))
+                os.flush()
+            }
+
+            val code = conn.responseCode
+            if (code == 200) {
+                val respStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(respStr)
+                val text = json.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text", "")
+                    ?.trim()
+                if (text.isNullOrEmpty()) throw IOException("Empty or safety-blocked response from Gemini API")
+                text
+            } else {
+                val errStr = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "HTTP $code"
+                val errorMsg = try {
+                    JSONObject(errStr).optJSONObject("error")?.optString("message")?.ifBlank { errStr } ?: errStr
+                } catch (_: Throwable) {
+                    errStr
+                }
+                throw IOException("Gemini API ($code): $errorMsg")
+            }
+        } finally {
+            conn.disconnect()
         }
     }
 

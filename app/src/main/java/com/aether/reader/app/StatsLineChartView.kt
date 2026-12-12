@@ -107,6 +107,7 @@ class StatsLineChartView(context: Context) : View(context) {
         val yMid = paddingTop + graphH / 2f
         val yBottom = paddingTop + graphH
 
+        gridPaint.strokeWidth = dp(1f)
         gridPaint.pathEffect = if (isEink) DashPathEffect(floatArrayOf(dp(4f), dp(3f)), 0f) else null
         gridPaint.color = if (isEink) 0xFFCCCCCC.toInt() else 0x14000000
 

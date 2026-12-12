@@ -162,13 +162,6 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
                 else -> typefaces.getOrPut(path) { try { Typeface.createFromFile(path) } catch (_: Exception) { Typeface.SERIF } }
             }
         }
-        if (!path.isNullOrBlank()) {
-            return when (path) {
-                "SYSTEM_SERIF" -> Typeface.SERIF
-                "SYSTEM_SANS" -> Typeface.SANS_SERIF
-                else -> typefaces.getOrPut(path) { try { Typeface.createFromFile(path) } catch (_: Exception) { Typeface.SERIF } }
-            }
-        }
         return when (docFamily.lowercase()) {
             "sans-serif" -> Typeface.SANS_SERIF
             "monospace" -> Typeface.MONOSPACE
@@ -392,8 +385,10 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
                 chapterExactMeasured[ch] = true
                 if (ch + 1 < chapters.size) {
                     mainHandler.postDelayed({
-                        if (myEpoch == layoutEpoch) {
-                            scheduleBackgroundPagination(myEpoch, ch + 1)
+                        if (myEpoch == layoutEpoch && !exec.isShutdown) {
+                            try {
+                                scheduleBackgroundPagination(myEpoch, ch + 1)
+                            } catch (_: java.util.concurrent.RejectedExecutionException) {}
                         }
                     }, 60L)
                 } else {
@@ -773,8 +768,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
 
     // ---- PDF text-band analysis (shared by live selection and saved highlights) ------------
 
-    private var pdfBandsKey: String? = null
-    private var pdfBands: List<RectF> = emptyList()
+    @Volatile private var pdfBandsCache: Pair<String, List<RectF>>? = null
 
     /**
      * Detects the real text lines of an image-based page: one RectF per line band, limited to the horizontal
@@ -784,7 +778,8 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
     private fun pdfTextBands(chapter: Int, bmp: Bitmap?, bounds: RectF): List<RectF> {
         if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return emptyList()
         val key = "${System.identityHashCode(container)}:$chapter:${bmp.width}x${bmp.height}"
-        if (key == pdfBandsKey) return pdfBands
+        val cached = pdfBandsCache
+        if (cached != null && cached.first == key) return cached.second
 
         val w = bmp.width
         val h = bmp.height
@@ -859,8 +854,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             out.add(RectF(b[2], b[0] - padT, b[3], b[1] + padB))
         }
 
-        pdfBandsKey = key
-        pdfBands = out
+        pdfBandsCache = key to out
         return out
     }
 
@@ -1389,8 +1383,72 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             return TextRange(cur.chapter, newStart, newEnd, quote)
         }
         val (lay, off) = offsetAt(toXPx, toYPx) ?: return range
-        val s = min(range.startChar.toInt(), off); val e = max(range.endChar.toInt(), off)
+        if (range.chapterIndex != lay.chapter) return range
+        val maxLen = lay.text.length
+        val s = min(range.startChar.toInt(), off).coerceIn(0, maxLen)
+        val e = max(range.endChar.toInt(), off).coerceIn(s, maxLen)
         return TextRange(lay.chapter, s.toLong(), e.toLong(), lay.text.subSequence(s, e).toString().trim())
+    }
+
+    override fun extendSelectionToSentenceAt(anchor: TextRange, toXPx: Int, toYPx: Int): TextRange {
+        if (isImageBased) return extendSelection(anchor, toXPx, toYPx)
+        val (lay, off) = offsetAt(toXPx, toYPx) ?: return anchor
+        if (anchor.chapterIndex != lay.chapter) return anchor
+        val text = lay.text
+        val maxLen = text.length
+        val sent = DropCapsFormatter.findSentenceRange(text, off)
+        val anchorStart = anchor.startChar.toInt().coerceIn(0, maxLen)
+        val anchorEnd = anchor.endChar.toInt().coerceIn(anchorStart, maxLen)
+        val s: Int
+        val e: Int
+        if (sent != null) {
+            if (off >= anchorStart) {
+                s = anchorStart
+                e = max(anchorEnd, sent.end).coerceIn(s, maxLen)
+            } else {
+                s = min(anchorStart, sent.start).coerceIn(0, maxLen)
+                e = anchorEnd
+            }
+        } else {
+            s = min(anchorStart, off).coerceIn(0, maxLen)
+            e = max(anchorEnd, off).coerceIn(s, maxLen)
+        }
+        return TextRange(lay.chapter, s.toLong(), e.toLong(), text.subSequence(s, e).toString().trim())
+    }
+
+    override fun expandSelectionBySentence(range: TextRange, expandStart: Boolean): TextRange {
+        if (isImageBased) return range
+        val lay = cache ?: return range
+        if (range.chapterIndex != lay.chapter) return range
+        val text = lay.text
+        val maxLen = text.length
+        if (maxLen == 0) return range
+        var s = range.startChar.toInt().coerceIn(0, maxLen)
+        var e = range.endChar.toInt().coerceIn(s, maxLen)
+        if (expandStart) {
+            var probe = s - 1
+            while (probe > 0 && (text[probe].isWhitespace() || text[probe] in ".!?。！？\"”'’」』)]}>")) {
+                probe--
+            }
+            if (probe >= 0) {
+                val prevSent = DropCapsFormatter.findSentenceRange(text, probe)
+                if (prevSent != null && prevSent.start < s) {
+                    s = prevSent.start
+                }
+            }
+        } else {
+            var probe = e
+            while (probe < maxLen && (text[probe].isWhitespace() || text[probe] in ".!?。！？\"”'’」』)]}>")) {
+                probe++
+            }
+            if (probe < maxLen) {
+                val nextSent = DropCapsFormatter.findSentenceRange(text, probe)
+                if (nextSent != null && nextSent.end > e) {
+                    e = nextSent.end
+                }
+            }
+        }
+        return TextRange(lay.chapter, s.toLong(), e.toLong(), text.subSequence(s, e).toString().trim())
     }
 
     override fun sentenceBoundsAt(xPx: Int, yPx: Int): List<RectF>? {
@@ -1493,10 +1551,11 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         }
 
         val lay = cache ?: return null
-        if (lay.chapter != cur.chapter) return null
+        if (lay.chapter != cur.chapter || range.chapterIndex != lay.chapter) return null
         val sl = lay.sl
-        val s = min(range.startChar.toInt(), range.endChar.toInt())
-        val e = max(range.startChar.toInt(), range.endChar.toInt())
+        val maxLen = lay.text.length
+        val s = min(range.startChar.toInt(), range.endChar.toInt()).coerceIn(0, maxLen)
+        val e = max(range.startChar.toInt(), range.endChar.toInt()).coerceIn(s, maxLen)
         if (s >= e) return null
 
         val rects = ArrayList<RectF>()
@@ -1539,7 +1598,26 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
 
     override fun close() {
         layoutEpoch++
-        container?.close(); container = null; pool.close(); exec.shutdown()
+        listener = null
+        mainHandler.removeCallbacksAndMessages(null)
+        val cToClose = container
+        container = null
+        pdfBandsCache = null
+        if (!exec.isShutdown) {
+            try {
+                exec.execute {
+                    try { cToClose?.close() } catch (_: Throwable) {}
+                    try { pool.close() } catch (_: Throwable) {}
+                }
+            } catch (_: Throwable) {
+                try { cToClose?.close() } catch (_: Throwable) {}
+                try { pool.close() } catch (_: Throwable) {}
+            }
+            exec.shutdown()
+        } else {
+            try { cToClose?.close() } catch (_: Throwable) {}
+            try { pool.close() } catch (_: Throwable) {}
+        }
     }
 
     companion object { const val COLUMN_GAP = 40 }

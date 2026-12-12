@@ -134,8 +134,10 @@ object DirectEmailSender {
         val boundaryRel = "====AetherRel_${System.currentTimeMillis()}===="
         val boundaryAlt = "====AetherAlt_${System.currentTimeMillis()}===="
         val sb = StringBuilder()
-        sb.append("From: Aether SAGA <").append(fromEmail).append(">\r\n")
-        sb.append("To: <").append(toEmail).append(">\r\n")
+        val safeFrom = sanitizeEmailHeaderAddr(fromEmail)
+        val safeTo = sanitizeEmailHeaderAddr(toEmail)
+        sb.append("From: Aether SAGA <").append(safeFrom).append(">\r\n")
+        sb.append("To: <").append(safeTo).append(">\r\n")
         sb.append("Subject: ").append(mimeEncodeHeader(subject)).append("\r\n")
         sb.append("MIME-Version: 1.0\r\n")
         sb.append("Content-Type: multipart/related; boundary=\"").append(boundaryRel).append("\"\r\n\r\n")
@@ -146,12 +148,12 @@ object DirectEmailSender {
         sb.append("--").append(boundaryAlt).append("\r\n")
         sb.append("Content-Type: text/plain; charset=\"UTF-8\"\r\n")
         sb.append("Content-Transfer-Encoding: base64\r\n\r\n")
-        sb.append(Base64.encodeToString(plainText.toByteArray(Charsets.UTF_8), Base64.DEFAULT)).append("\r\n")
+        sb.append(Base64.encodeToString(plainText.toByteArray(Charsets.UTF_8), Base64.CRLF)).append("\r\n")
 
         sb.append("--").append(boundaryAlt).append("\r\n")
         sb.append("Content-Type: text/html; charset=\"UTF-8\"\r\n")
         sb.append("Content-Transfer-Encoding: base64\r\n\r\n")
-        sb.append(Base64.encodeToString(htmlText.toByteArray(Charsets.UTF_8), Base64.DEFAULT)).append("\r\n")
+        sb.append(Base64.encodeToString(htmlText.toByteArray(Charsets.UTF_8), Base64.CRLF)).append("\r\n")
         sb.append("--").append(boundaryAlt).append("--\r\n")
 
         if (coverJpegBytes != null && coverJpegBytes.isNotEmpty()) {
@@ -160,7 +162,7 @@ object DirectEmailSender {
             sb.append("Content-Transfer-Encoding: base64\r\n")
             sb.append("Content-ID: <book_cover>\r\n")
             sb.append("Content-Disposition: inline; filename=\"").append(safeCoverFileName).append("\"\r\n\r\n")
-            sb.append(Base64.encodeToString(coverJpegBytes, Base64.DEFAULT)).append("\r\n")
+            sb.append(Base64.encodeToString(coverJpegBytes, Base64.CRLF)).append("\r\n")
         }
 
         sb.append("--").append(boundaryRel).append("--\r\n")
@@ -183,11 +185,15 @@ object DirectEmailSender {
         }
     }
 
+    private fun sanitizeEmailHeaderAddr(addr: String): String =
+        addr.replace(Regex("[\\r\\n<>\\s]"), "")
+
     private fun lookupMxHosts(domain: String): List<String> {
         val hosts = ArrayList<String>()
+        var conn: HttpURLConnection? = null
         try {
             val url = URL("https://dns.google/resolve?name=${Uri.encode(domain)}&type=MX")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
+            conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 4000
                 readTimeout = 4000
                 requestMethod = "GET"
@@ -211,8 +217,10 @@ object DirectEmailSender {
                     pairs.sortedBy { it.first }.forEach { hosts += it.second }
                 }
             }
-            conn.disconnect()
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+        } finally {
+            try { conn?.disconnect() } catch (_: Throwable) {}
+        }
 
         when (domain.lowercase(Locale.ROOT)) {
             "naver.com" -> hosts.addAll(listOf("mx1.naver.com", "mx2.naver.com", "mx3.naver.com"))
@@ -258,19 +266,25 @@ object DirectEmailSender {
     ): Pair<Boolean, String> {
         var rawSocket: Socket? = null
         try {
+            val safeFrom = sanitizeEmailHeaderAddr(fromEmail)
+            val safeTo = sanitizeEmailHeaderAddr(toEmail)
             val sslFactory = SSLSocketFactory.getDefault() as SSLSocketFactory
             val baseSocket = Socket()
+            rawSocket = baseSocket
             baseSocket.connect(InetSocketAddress(host, port), 8000)
             baseSocket.soTimeout = 12000
 
             val socket: Socket = if (useImplicitTls) {
                 val sslSock = sslFactory.createSocket(baseSocket, host, port, true) as SSLSocket
+                rawSocket = sslSock
+                sslSock.sslParameters = sslSock.sslParameters.apply {
+                    endpointIdentificationAlgorithm = "HTTPS"
+                }
                 sslSock.startHandshake()
                 sslSock
             } else {
                 baseSocket
             }
-            rawSocket = socket
 
             var reader = BufferedReader(InputStreamReader(socket.getInputStream(), Charsets.UTF_8))
             var writer = PrintWriter(OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8), false)
@@ -295,8 +309,11 @@ object DirectEmailSender {
                 val (tlsCode, tlsMsg) = sendCmd(writer, reader, "STARTTLS")
                 if (tlsCode in 200..299) {
                     val sslSock = sslFactory.createSocket(rawSocket, host, port, true) as SSLSocket
-                    sslSock.startHandshake()
                     rawSocket = sslSock
+                    sslSock.sslParameters = sslSock.sslParameters.apply {
+                        endpointIdentificationAlgorithm = "HTTPS"
+                    }
+                    sslSock.startHandshake()
                     reader = BufferedReader(InputStreamReader(sslSock.getInputStream(), Charsets.UTF_8))
                     writer = PrintWriter(OutputStreamWriter(sslSock.getOutputStream(), Charsets.UTF_8), false)
                     val (ehlo2Code, ehlo2Msg) = sendCmd(writer, reader, "EHLO $heloHost")
@@ -370,16 +387,18 @@ object DirectEmailSender {
                 }
             }
 
-            val (mailCode, mailMsg) = sendCmd(writer, reader, "MAIL FROM:<$fromEmail>")
+            val (mailCode, mailMsg) = sendCmd(writer, reader, "MAIL FROM:<$safeFrom>")
             if (mailCode !in 200..299) return false to "발신자 주소 거부 ($mailCode: $mailMsg)"
 
-            val (rcptCode, rcptMsg) = sendCmd(writer, reader, "RCPT TO:<$toEmail>")
+            val (rcptCode, rcptMsg) = sendCmd(writer, reader, "RCPT TO:<$safeTo>")
             if (rcptCode !in 200..299) return false to "수신자 주소 거부 ($rcptCode: $rcptMsg)"
 
             val (dataCode, dataMsg) = sendCmd(writer, reader, "DATA")
             if (dataCode != 354) return false to "DATA 전송 거부 ($dataCode: $dataMsg)"
 
-            val safeMime = mimeMessage.replace("\r\n.", "\r\n..")
+            val normalizedMime = mimeMessage.replace("\r\n", "\n").replace("\n", "\r\n")
+            val safeMime = (if (normalizedMime.startsWith(".")) ".$normalizedMime" else normalizedMime)
+                .replace("\r\n.", "\r\n..")
             writer.print(safeMime)
             if (!safeMime.endsWith("\r\n")) writer.print("\r\n")
             val (endCode, endMsg) = sendCmd(writer, reader, ".")
@@ -411,8 +430,8 @@ object DirectEmailSender {
         items: List<HighlightEntity>,
         coverBitmap: Bitmap?
     ): AndroidShareHelper.DirectEmailResult = withContext(Dispatchers.IO) {
-        val cleanTo = toEmail.trim()
-        if (cleanTo.isBlank() || !cleanTo.contains("@")) {
+        val cleanTo = sanitizeEmailHeaderAddr(toEmail.trim())
+        if (cleanTo.isBlank() || !cleanTo.contains("@") || cleanTo != toEmail.trim()) {
             return@withContext AndroidShareHelper.DirectEmailResult(false, "올바른 이메일 주소를 입력해주세요.")
         }
 

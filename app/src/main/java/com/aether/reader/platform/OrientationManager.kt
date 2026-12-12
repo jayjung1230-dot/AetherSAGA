@@ -27,7 +27,11 @@ class OrientationManager(
     }
 
     private var orientationListener: OrientationEventListener? = null
-    private var lastAppliedOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    private var lastAppliedOrientation: Int =
+        if (activity.resources.configuration.orientation == android.content.res.Configuration.ORIENTATION_LANDSCAPE)
+            ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        else
+            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     /** Last orientation bucket reported by the sensor (-1 unknown). */
     private var lastSensorTarget: Int = -1
     /** After a manual toggle, auto-rotation stays suspended until the device is physically moved to another bucket. */

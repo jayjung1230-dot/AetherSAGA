@@ -18,8 +18,11 @@ import java.net.URL
 
 /** Minimal WebDAV client (PUT/GET with Basic auth). Remote files are written flat into the configured folder URL. */
 class WebDavClient(private val base: String, private val user: String, private val pass: String) {
+    private fun encodePath(path: String): String =
+        path.trimStart('/').split('/').filter { it.isNotEmpty() }.joinToString("/") { android.net.Uri.encode(it) }
+
     private fun open(path: String, method: String): HttpURLConnection {
-        val c = URL(base.trimEnd('/') + "/" + path.trimStart('/')).openConnection() as HttpURLConnection
+        val c = URL(base.trimEnd('/') + "/" + encodePath(path)).openConnection() as HttpURLConnection
         c.requestMethod = method
         c.connectTimeout = 8000
         c.readTimeout = 15000
@@ -32,21 +35,31 @@ class WebDavClient(private val base: String, private val user: String, private v
         return c
     }
 
-    fun put(path: String, content: String, mime: String): Boolean = try {
-        val c = open(path, "PUT")
-        c.doOutput = true
-        c.setRequestProperty("Content-Type", "$mime; charset=utf-8")
-        c.outputStream.use { it.write(content.toByteArray(Charsets.UTF_8)) }
-        (c.responseCode in 200..299).also { c.disconnect() }
-    } catch (_: Exception) {
-        false
+    fun put(path: String, content: String, mime: String): Boolean {
+        var c: HttpURLConnection? = null
+        return try {
+            c = open(path, "PUT")
+            c.doOutput = true
+            c.setRequestProperty("Content-Type", "$mime; charset=utf-8")
+            c.outputStream.use { it.write(content.toByteArray(Charsets.UTF_8)) }
+            c.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        } finally {
+            try { c?.disconnect() } catch (_: Throwable) {}
+        }
     }
 
-    fun get(path: String): String? = try {
-        val c = open(path, "GET")
-        if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
-    } catch (_: Exception) {
-        null
+    fun get(path: String): String? {
+        var c: HttpURLConnection? = null
+        return try {
+            c = open(path, "GET")
+            if (c.responseCode in 200..299) c.inputStream.bufferedReader().use { it.readText() } else null
+        } catch (_: Exception) {
+            null
+        } finally {
+            try { c?.disconnect() } catch (_: Throwable) {}
+        }
     }
 }
 
@@ -69,7 +82,10 @@ class WebDavSyncManager(private val ctx: Context, private val prefs: Prefs, priv
             mutex.withLock {
                 val c = client() ?: return@launch
                 for (e in db.exportQueue().all()) {
-                    if (c.put(e.remotePath, e.content, e.mime)) db.exportQueue().delete(e.id) else break
+                    if (c.put(e.remotePath, e.content, e.mime)) {
+                        db.exportQueue().delete(e.id)
+                    }
+                    // Continue attempting remaining queued entries so one bad path doesn't deadlock the queue
                 }
             }
         }

@@ -383,6 +383,7 @@ object AdvancedMemoShareDialogs {
             )
 
             withContext(Dispatchers.Main) {
+                if (activity.isFinishing || activity.isDestroyed) return@withContext
                 if (payload == null) {
                     Toast.makeText(
                         activity,
@@ -429,7 +430,7 @@ object AdvancedMemoShareDialogs {
             L10n.t("⏳ Gemini AI가 두 도서의 지적 통찰을 분석하고 있습니다... ✨", "⏳ Gemini AI is analyzing intellectual synergies... ✨")
         )
 
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
             val insight = runCatching {
                 GeminiApiClient.generateSerendipityInsight(
                     apiKey = apiKey,
@@ -444,10 +445,15 @@ object AdvancedMemoShareDialogs {
                 )
             }.getOrNull()
 
-            val cardBmp = CrossBookSerendipityEngine.renderCrossBookCard(payload, insight)
+            val cardBmp = runCatching { CrossBookSerendipityEngine.renderCrossBookCard(payload, insight) }.getOrNull()
 
             withContext(Dispatchers.Main) {
-                hourglassDlg.dismiss()
+                runCatching { if (hourglassDlg.isShowing) hourglassDlg.dismiss() }
+                if (activity.isFinishing || activity.isDestroyed) {
+                    if (cardBmp != null && !cardBmp.isRecycled) cardBmp.recycle()
+                    return@withContext
+                }
+                if (cardBmp == null) return@withContext
                 AndroidShareHelper.showSnsTargetPicker(
                     activity = activity,
                     dialogTitle = L10n.t("✦ 과거 읽은 책과의 대화 (AI 통찰) 공유", "Share Cross-Book Serendipity Card"),
@@ -537,13 +543,20 @@ object AdvancedMemoShareDialogs {
         onBack: (() -> Unit)?
     ) {
         if (!isLcd) return
-        CoroutineScope(Dispatchers.IO).launch {
-            val allHl = app.db.highlights().all()
-            val allBooks = app.db.books().all()
+        CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO).launch {
+            val allHl = runCatching { app.db.highlights().all() }.getOrDefault(emptyList())
+            val allBooks = runCatching { app.db.books().all() }.getOrDefault(emptyList())
             val payload = KnowledgeGraphEngine.buildPayload(allBooks, allHl)
+            val cardBmp = withContext(Dispatchers.Default) {
+                runCatching { KnowledgeGraphEngine.renderGraphCard(activity, payload) }.getOrNull()
+            }
 
             withContext(Dispatchers.Main) {
-                val cardBmp = KnowledgeGraphEngine.renderGraphCard(activity, payload)
+                if (activity.isFinishing || activity.isDestroyed) {
+                    if (cardBmp != null && !cardBmp.isRecycled) cardBmp.recycle()
+                    return@withContext
+                }
+                if (cardBmp == null) return@withContext
                 AndroidShareHelper.showSnsTargetPicker(
                     activity = activity,
                     dialogTitle = L10n.t("🧠 나의 독서 뇌 지도 (Mind Map) 공유", "Share Reading Brain Mind Map"),

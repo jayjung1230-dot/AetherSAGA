@@ -103,21 +103,25 @@ class CoverCache(private val ctx: Context) {
             }
         )
         if (src == null) null else {
-            val w = 240
-            val h = (src.height * (w / src.width.toFloat())).toInt().coerceAtLeast(1)
-            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-            val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
-                colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+            var out: Bitmap? = null
+            try {
+                val w = 240
+                val h = (src.height * (w / src.width.toFloat())).toInt().coerceIn(1, 640)
+                out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+                    colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                }
+                Canvas(out).drawBitmap(src, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p)
+                val f = File(dir, md5(bookPath) + ".webp")
+                FileOutputStream(f).use {
+                    @Suppress("DEPRECATION")
+                    out.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 70, it)
+                }
+                f.path
+            } finally {
+                if (!src.isRecycled) src.recycle()
+                if (out != null && !out.isRecycled) out.recycle()
             }
-            Canvas(out).drawBitmap(src, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p)
-            val f = File(dir, md5(bookPath) + ".webp")
-            FileOutputStream(f).use {
-                @Suppress("DEPRECATION")
-                out.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 70, it)
-            }
-            if (!src.isRecycled) src.recycle()
-            if (!out.isRecycled) out.recycle()
-            f.path
         }
     } catch (_: Throwable) { null }
 }
@@ -127,7 +131,8 @@ typealias WebDav = com.aether.reader.features.sync.WebDavClient
 typealias ExportSync = com.aether.reader.features.sync.WebDavSyncManager
 
 object MarkdownFormatter {
-    private val ts = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
+    private val tsLocal = ThreadLocal.withInitial { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()) }
+    private fun fmtTs(date: Date): String = tsLocal.get()!!.format(date)
 
     private fun pct(p: Float) = "${(p * 100).toInt()}%"
 
@@ -158,7 +163,7 @@ object MarkdownFormatter {
         if (totalChapters > 0) sb.append(L10n.t(" (총 ${totalChapters}개 챕터/섹션)", " ($totalChapters chapters/sections)"))
         sb.append("\n")
         sb.append(L10n.t("• 현재 진도 : ", "• Progress: ")).append(curPct).append("\n")
-        sb.append(L10n.t("• 공유 일시 : ", "• Shared: ")).append(ts.format(Date())).append("\n")
+        sb.append(L10n.t("• 공유 일시 : ", "• Shared: ")).append(fmtTs(Date())).append("\n")
         if (hasCoverAttachment) {
             sb.append(L10n.t("• 도서 표지 : 첨부된 표지 이미지 파일을 확인해 주세요.\n", "• Book Cover: Please see attached cover image.\n"))
         }
@@ -196,11 +201,11 @@ object MarkdownFormatter {
         if (markdown) {
             sb.append("# ").append(book.title).append("\n")
             if (book.author.isNotBlank()) sb.append("*").append(book.author).append("*\n")
-            sb.append("\nExported: ").append(ts.format(Date())).append("\n")
+            sb.append("\nExported: ").append(fmtTs(Date())).append("\n")
         } else {
             sb.append(book.title).append("\n")
             if (book.author.isNotBlank()) sb.append(book.author).append("\n")
-            sb.append("Exported: ").append(ts.format(Date())).append("\n")
+            sb.append("Exported: ").append(fmtTs(Date())).append("\n")
         }
         var lastCh = Int.MIN_VALUE
         for (h in items) {
@@ -224,7 +229,7 @@ object MarkdownFormatter {
         if (!markdown) sb.append("\"")
         sb.append("\n")
         sb.append(if (markdown) "- " else "  ").append(h.chapterTitle).append(" | ").append(pct(h.progress))
-            .append(" | ").append(ts.format(Date(h.createdAt))).append("\n")
+            .append(" | ").append(fmtTs(Date(h.createdAt))).append("\n")
         if (h.note.isNotBlank()) sb.append(if (markdown) "\n**Note:** " else "  Note: ").append(h.note).append("\n")
         return sb.toString()
     }
@@ -399,26 +404,30 @@ object AndroidShareHelper {
      * Saves the cover Bitmap to the share cache and returns its content:// URI
      * for attaching to outgoing emails.
      */
-    fun prepareCoverShareUri(ctx: Context, bookTitle: String, coverBitmap: Bitmap): Uri? = try {
-        val dir = ShareFileProvider.shareDir(ctx)
-        val safe = bookTitle.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").take(28).ifBlank { "book" }
-        val file = File(dir, "${safe}_cover.jpg")
-        val out = FileOutputStream(file)
-        val bgBmp = Bitmap.createBitmap(
-            coverBitmap.width.coerceAtLeast(1),
-            coverBitmap.height.coerceAtLeast(1),
-            Bitmap.Config.ARGB_8888
-        )
-        val canvas = Canvas(bgBmp)
-        canvas.drawColor(Color.WHITE)
-        canvas.drawBitmap(coverBitmap, 0f, 0f, null)
-        bgBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
-        out.flush()
-        out.close()
-        bgBmp.recycle()
-        ShareFileProvider.uriForFile(ctx, file)
-    } catch (_: Throwable) {
-        null
+    fun prepareCoverShareUri(ctx: Context, bookTitle: String, coverBitmap: Bitmap): Uri? {
+        var bgBmp: Bitmap? = null
+        return try {
+            val dir = ShareFileProvider.shareDir(ctx)
+            val safe = bookTitle.replace(Regex("[^\\p{L}\\p{N}_-]+"), "_").take(28).ifBlank { "book" }
+            val file = File(dir, "${safe}_cover.jpg")
+            bgBmp = Bitmap.createBitmap(
+                coverBitmap.width.coerceAtLeast(1),
+                coverBitmap.height.coerceAtLeast(1),
+                Bitmap.Config.ARGB_8888
+            )
+            val canvas = Canvas(bgBmp)
+            canvas.drawColor(Color.WHITE)
+            canvas.drawBitmap(coverBitmap, 0f, 0f, null)
+            FileOutputStream(file).use { out ->
+                bgBmp.compress(Bitmap.CompressFormat.JPEG, 90, out)
+                out.flush()
+            }
+            ShareFileProvider.uriForFile(ctx, file)
+        } catch (_: Throwable) {
+            null
+        } finally {
+            if (bgBmp != null && !bgBmp.isRecycled) bgBmp.recycle()
+        }
     }
 
     /**
@@ -763,10 +772,10 @@ object AndroidShareHelper {
     fun prepareSnsCardUri(ctx: Context, bitmap: Bitmap, fileName: String = "AetherSAGA_SNS_Card.png"): Uri? = try {
         val dir = ShareFileProvider.shareDir(ctx)
         val file = File(dir, fileName)
-        val out = FileOutputStream(file)
-        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-        out.flush()
-        out.close()
+        FileOutputStream(file).use { out ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+            out.flush()
+        }
         ShareFileProvider.uriForFile(ctx, file)
     } catch (_: Throwable) {
         null
@@ -800,14 +809,24 @@ object AndroidShareHelper {
                 }
                 val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, contentValues)
                 if (uri != null) {
-                    resolver.openOutputStream(uri)?.use { out ->
-                        bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
-                        out.flush()
+                    try {
+                        val written = resolver.openOutputStream(uri)?.use { out ->
+                            val ok = bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
+                            out.flush()
+                            ok
+                        } ?: false
+                        if (!written) {
+                            resolver.delete(uri, null, null)
+                            return false
+                        }
+                        contentValues.clear()
+                        contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
+                        resolver.update(uri, contentValues, null, null)
+                        true
+                    } catch (t: Throwable) {
+                        try { resolver.delete(uri, null, null) } catch (_: Throwable) {}
+                        throw t
                     }
-                    contentValues.clear()
-                    contentValues.put(MediaStore.Images.Media.IS_PENDING, 0)
-                    resolver.update(uri, contentValues, null, null)
-                    true
                 } else false
             } else {
                 val picturesDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES)
@@ -1549,11 +1568,11 @@ object AndroidShareHelper {
 
         if (storyRi != null) {
             sendIntent.setClassName(storyRi.activityInfo.packageName, storyRi.activityInfo.name)
-            activity.startActivity(sendIntent)
+            try { activity.startActivity(sendIntent) } catch (_: Throwable) {}
         } else if (resolveInfos.isNotEmpty()) {
             showSnsHandlerChooserDialog(activity, SnsTarget.INSTAGRAM, resolveInfos, sendIntent)
         } else {
-            activity.startActivity(sendIntent)
+            try { activity.startActivity(sendIntent) } catch (_: Throwable) {}
         }
     }
 
@@ -1718,7 +1737,7 @@ object AndroidShareHelper {
                 setOnClickListener {
                     dlg.dismiss()
                     intent.setClassName(ri.activityInfo.packageName, ri.activityInfo.name)
-                    activity.startActivity(intent)
+                    try { activity.startActivity(intent) } catch (_: Throwable) {}
                 }
             }
 

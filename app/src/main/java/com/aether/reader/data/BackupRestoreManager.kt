@@ -63,26 +63,26 @@ class BackupRestoreManager(
         }
         root.put("books", booksArr)
 
-        // 3. Highlights & Notes
+        // 3. Highlights & Notes (all highlights including detached/deleted books)
         val hlArr = JSONArray()
-        for (p in db.books().allPaths()) {
-            val list = db.highlights().forBook(p)
-            for (h in list) {
-                val hObj = JSONObject().apply {
-                    put("bookPath", h.bookPath)
-                    put("kind", h.kind)
-                    put("chapter", h.chapter)
-                    put("startChar", h.startChar)
-                    put("endChar", h.endChar)
-                    put("quote", h.quote)
-                    put("note", h.note)
-                    put("style", h.style)
-                    put("colorTag", h.colorTag)
-                    put("chapterTitle", h.chapterTitle)
-                    put("createdAt", h.createdAt)
-                }
-                hlArr.put(hObj)
+        for (h in db.highlights().all()) {
+            val hObj = JSONObject().apply {
+                put("bookPath", h.bookPath)
+                put("bookTitle", h.bookTitle)
+                put("bookAuthor", h.bookAuthor)
+                put("kind", h.kind)
+                put("chapter", h.chapter)
+                put("startChar", h.startChar)
+                put("endChar", h.endChar)
+                put("quote", h.quote)
+                put("note", h.note)
+                put("style", h.style)
+                put("colorTag", h.colorTag)
+                put("progress", h.progress.toDouble())
+                put("chapterTitle", h.chapterTitle)
+                put("createdAt", h.createdAt)
             }
+            hlArr.put(hObj)
         }
         root.put("highlights", hlArr)
 
@@ -100,12 +100,19 @@ class BackupRestoreManager(
         }
         root.put("completedBooks", compArr)
 
-        // Save to Documents/AetherSAGA
-        val docsDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "AetherSAGA")
-        docsDir.mkdirs()
+        // Save to Documents/AetherSAGA (fallback to app-scoped Documents under Scoped Storage)
         val dateStr = SimpleDateFormat("yyyyMMdd_HHmm", Locale.getDefault()).format(Date())
-        val backupFile = File(docsDir, "AetherSAGA_Backup_$dateStr.json")
-        backupFile.writeText(root.toString(2))
+        val fileName = "AetherSAGA_Backup_$dateStr.json"
+        val jsonContent = root.toString(2)
+        val publicDir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "AetherSAGA")
+        val backupFile = try {
+            publicDir.mkdirs()
+            File(publicDir, fileName).also { it.writeText(jsonContent) }
+        } catch (_: Throwable) {
+            val appDocs = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: context.filesDir, "AetherSAGA")
+            appDocs.mkdirs()
+            File(appDocs, fileName).also { it.writeText(jsonContent) }
+        }
         backupFile
     }
 
@@ -144,23 +151,35 @@ class BackupRestoreManager(
                 }
             }
 
-            // Restore highlights
+            // Restore highlights (deduplicate against existing entries)
             if (root.has("highlights")) {
+                val existingKeys = db.highlights().all().map {
+                    "${it.bookPath}|${it.chapter}|${it.startChar}|${it.endChar}|${it.quote}"
+                }.toHashSet()
                 val arr = root.getJSONArray("highlights")
                 for (i in 0 until arr.length()) {
                     val o = arr.getJSONObject(i)
+                    val bookPath = o.getString("bookPath")
+                    val chapter = o.getInt("chapter")
+                    val startChar = o.getLong("startChar")
+                    val endChar = o.getLong("endChar")
+                    val quote = o.getString("quote")
+                    val key = "$bookPath|$chapter|$startChar|$endChar|$quote"
+                    if (!existingKeys.add(key)) continue
                     val h = HighlightEntity(
-                        bookPath = o.getString("bookPath"),
+                        bookPath = bookPath,
                         kind = o.getInt("kind"),
-                        chapter = o.getInt("chapter"),
-                        startChar = o.getLong("startChar"),
-                        endChar = o.getLong("endChar"),
-                        quote = o.getString("quote"),
+                        chapter = chapter,
+                        startChar = startChar,
+                        endChar = endChar,
+                        quote = quote,
                         note = o.optString("note", ""),
                         style = o.getInt("style"),
                         colorTag = o.optInt("colorTag", 0),
-                        progress = 0f,
+                        progress = o.optDouble("progress", 0.0).toFloat(),
                         chapterTitle = o.optString("chapterTitle", ""),
+                        bookTitle = o.optString("bookTitle", ""),
+                        bookAuthor = o.optString("bookAuthor", ""),
                         createdAt = o.optLong("createdAt", System.currentTimeMillis())
                     )
                     db.highlights().insert(h)

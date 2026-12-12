@@ -30,7 +30,7 @@ data class DisplayMetricsInfo(
     val isEinkHint: Boolean,
     val isColorEinkHint: Boolean
 ) {
-    val aspectRatio: Float get() = maxOf(widthPx, heightPx).toFloat() / minOf(widthPx, heightPx)
+    val aspectRatio: Float get() = maxOf(widthPx, heightPx).toFloat() / minOf(widthPx, heightPx).coerceAtLeast(1)
     val aspectClass: AspectClass get() = AspectClass.classify(aspectRatio)
 }
 
@@ -86,7 +86,7 @@ data class DisplaySettings(
     val preferredTransition: PageTransition = PageTransition.SLIDE,
     val forcedKind: DisplayKind? = null,   // user override of auto-detect
     val devicePreset: String = "AUTO",     // AUTO, EINK_70_300, EINK_78_300, STANDARD_6, LARGE_103, GENERIC_TABLET
-    val ghostClearEnabled: Boolean = true  // LCD/OLED: user opt-in only
+    val ghostClearEnabled: Boolean = false // LCD/OLED: user opt-in only
 )
 
 interface DisplayProfileManager {

@@ -99,6 +99,11 @@ object SubsampledBitmapDecoder {
                 inSampleSize *= 2
             }
         }
+        // Guard against extreme-aspect-ratio images (e.g. tall webtoon strips) causing OOM
+        val maxDim = maxOf(reqW, reqH).coerceAtLeast(1024) * 3
+        while ((rawH / inSampleSize) > maxDim || (rawW / inSampleSize) > maxDim) {
+            inSampleSize *= 2
+        }
         return inSampleSize.coerceAtLeast(1)
     }
 

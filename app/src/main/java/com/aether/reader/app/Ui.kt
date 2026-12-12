@@ -17,6 +17,7 @@ import com.aether.reader.App
 import com.aether.reader.data.AndroidShareHelper
 import com.aether.reader.data.HighlightEntity
 import com.aether.reader.data.L10n
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,6 +112,7 @@ fun Context.listDialog(
     items: List<String>,
     customHeight: Int? = null,
     onBack: (() -> Unit)? = null,
+    onDismiss: (() -> Unit)? = null,
     onPick: (Int) -> Unit
 ) {
     val adapter = object : ArrayAdapter<String>(this, android.R.layout.simple_list_item_1, items) {
@@ -126,7 +128,7 @@ fun Context.listDialog(
         }
     }
     AlertDialog.Builder(this).setTitle(title).setAdapter(adapter) { _, i -> onPick(i) }
-        .create().showWithOptimalWidth(this, customHeight = customHeight, onBack = onBack)
+        .create().showWithOptimalWidth(this, customHeight = customHeight, onBack = onBack, onDismiss = onDismiss)
 }
 
 fun View.hideSystemBars() {
@@ -377,19 +379,25 @@ fun Context.showEmailHighlightsZipDialog(
                 Toast.makeText(this, L10n.t("전송할 항목을 1개 이상 선택해주세요", "Please select at least one item to send"), Toast.LENGTH_SHORT).show()
             } else {
                 app.prefs.shareEmail = email
+                val includeInfo = includeBookInfoCb.isChecked
+                val hostCtx = this
                 dlg.dismiss()
-                val ok = AndroidShareHelper.sendHighlightsZipEmail(
-                    this,
-                    email,
-                    bookTitle,
-                    bookAuthor,
-                    selected,
-                    includeBookInfo = includeBookInfoCb.isChecked
-                )
-                if (ok) {
-                    Toast.makeText(this, L10n.t("📨 이메일 앱이 열렸습니다. 확인 후 '보내기'를 눌러주세요.", "📨 Email app opened. Please review and tap 'Send'."), Toast.LENGTH_LONG).show()
-                } else {
-                    Toast.makeText(this, L10n.t("이메일 앱을 열지 못했습니다. 설치된 이메일 앱을 확인해주세요.", "Failed to open email app. Please check installed email apps."), Toast.LENGTH_SHORT).show()
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
+                    val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        AndroidShareHelper.sendHighlightsZipEmail(
+                            hostCtx,
+                            email,
+                            bookTitle,
+                            bookAuthor,
+                            selected,
+                            includeBookInfo = includeInfo
+                        )
+                    }
+                    if (ok) {
+                        Toast.makeText(hostCtx, L10n.t("📨 이메일 앱이 열렸습니다. 확인 후 '보내기'를 눌러주세요.", "📨 Email app opened. Please review and tap 'Send'."), Toast.LENGTH_LONG).show()
+                    } else {
+                        Toast.makeText(hostCtx, L10n.t("이메일 앱을 열지 못했습니다. 설치된 이메일 앱을 확인해주세요.", "Failed to open email app. Please check installed email apps."), Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -723,31 +731,33 @@ fun Activity.showReadingNotesShareDialog(
                     items = selected,
                     hasCoverAttachment = attachCover
                 )
-                val coverUri = if (attachCover) {
-                    AndroidShareHelper.prepareCoverShareUri(this, resolvedTitle, coverBmp)
-                } else null
-
+                val hostCtx = this
                 dlg.dismiss()
-
-                val opened = AndroidShareHelper.openEmailAppDirectly(
-                    ctx = this,
-                    toEmail = email,
-                    subject = subject,
-                    body = plainBody,
-                    coverUri = coverUri
-                )
-
-                if (opened) {
-                    Toast.makeText(this, L10n.t("📨 이메일 앱이 열렸습니다. 내용 확인 후 '보내기'를 눌러주세요.", "📨 Email app opened. Please review and tap 'Send'."), Toast.LENGTH_LONG).show()
-                } else {
-                    showEmailResultDialog(
-                        isSuccess = false,
-                        title = L10n.t("이메일 앱 실행 실패", "Failed to Open Email App"),
-                        message = L10n.t(
-                            "기기에서 이메일 앱을 열 수 없습니다.\n이메일 앱이 설치되어 있고 기본 계정이 설정되어 있는지 확인해주세요.",
-                            "Could not open email app. Please check that an email app is installed and configured."
-                        )
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main).launch {
+                    val coverUri = if (attachCover) {
+                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            AndroidShareHelper.prepareCoverShareUri(hostCtx, resolvedTitle, coverBmp)
+                        }
+                    } else null
+                    val opened = AndroidShareHelper.openEmailAppDirectly(
+                        ctx = hostCtx,
+                        toEmail = email,
+                        subject = subject,
+                        body = plainBody,
+                        coverUri = coverUri
                     )
+                    if (opened) {
+                        Toast.makeText(hostCtx, L10n.t("📨 이메일 앱이 열렸습니다. 내용 확인 후 '보내기'를 눌러주세요.", "📨 Email app opened. Please review and tap 'Send'."), Toast.LENGTH_LONG).show()
+                    } else {
+                        hostCtx.showEmailResultDialog(
+                            isSuccess = false,
+                            title = L10n.t("이메일 앱 실행 실패", "Failed to Open Email App"),
+                            message = L10n.t(
+                                "기기에서 이메일 앱을 열 수 없습니다.\n이메일 앱이 설치되어 있고 기본 계정이 설정되어 있는지 확인해주세요.",
+                                "Could not open email app. Please check that an email app is installed and configured."
+                            )
+                        )
+                    }
                 }
             }
         }

@@ -47,6 +47,7 @@ class NavAssistService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onDestroy() {
+        FloatingNavManager.hideView()
         if (instance === this) instance = null
         super.onDestroy()
     }

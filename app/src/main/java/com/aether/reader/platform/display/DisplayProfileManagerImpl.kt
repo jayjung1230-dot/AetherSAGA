@@ -39,10 +39,14 @@ class DisplayProfileManagerImpl(
 
     override fun metrics(widthPx: Int?, heightPx: Int?): DisplayMetricsInfo {
         val dm = DisplayMetrics()
-        val display: Display = (context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager).getDisplay(Display.DEFAULT_DISPLAY)
-        @Suppress("DEPRECATION") display.getRealMetrics(dm)
+        val display: Display? = (context.getSystemService(Context.DISPLAY_SERVICE) as? android.hardware.display.DisplayManager)?.getDisplay(Display.DEFAULT_DISPLAY)
+        if (display != null) {
+            @Suppress("DEPRECATION") display.getRealMetrics(dm)
+        } else {
+            dm.setTo(context.resources.displayMetrics)
+        }
         var ppi = (dm.xdpi + dm.ydpi) / 2f
-        val rates = display.supportedModes.map { it.refreshRate }.distinct().sorted()
+        val rates = display?.supportedModes?.map { it.refreshRate }?.distinct()?.sorted() ?: listOf(60f)
         val id = (Build.MANUFACTURER + " " + Build.MODEL + " " + Build.BRAND + " " + Build.DEVICE + " " +
             Build.PRODUCT + " " + Build.HARDWARE + " " +
             sysProp("ro.product.board") + " " + sysProp("ro.hardware.eink") + " " +
@@ -98,12 +102,12 @@ class DisplayProfileManagerImpl(
         }
         val colorHint = einkHint && colorHints.any { id.contains(it) }
         val diag = hypot(rawW / dm.xdpi.coerceAtLeast(160f), rawH / dm.ydpi.coerceAtLeast(160f))
-        val oled = isFoldFamily || (!einkHint && diag < 14f && display.isWideColorGamut)
+        val oled = isFoldFamily || (!einkHint && diag < 14f && (display?.isWideColorGamut == true))
         if (isFoldFamily && (ppi < 200f || ppi > 600f)) {
             ppi = when {
                 maxDim in 730..760 && minDim in 700..735 -> 306f // Clamshell Cover
                 id.contains("flip") || isFlipResolution -> 425f // Clamshell Main
-                maxDim.toFloat() / minDim.toFloat() < 1.35f -> 374f // Foldable Main
+                maxDim.toFloat() / minDim.coerceAtLeast(1).toFloat() < 1.35f -> 374f // Foldable Main
                 else -> 402f // Foldable Cover
             }
         }

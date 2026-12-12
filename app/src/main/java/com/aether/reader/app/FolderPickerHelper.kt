@@ -294,7 +294,23 @@ object FolderPickerHelper {
         }
         root.addView(bottomRow)
 
+        var suppressSearchRender = false
+        var cachedDirPath: String? = null
+        var cachedRawFiles: Array<File> = emptyArray()
+        val searchDebounceHandler = android.os.Handler(android.os.Looper.getMainLooper())
+        var searchDebounceRunnable: Runnable? = null
+
+        fun clearSearchQuietly() {
+            searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+            if (searchInput.text.isNullOrEmpty() && searchQuery.isEmpty()) return
+            suppressSearchRender = true
+            searchQuery = ""
+            searchInput.text?.clear()
+            suppressSearchRender = false
+        }
+
         fun performRender(dir: File) {
+            val dirChanged = (cachedDirPath != dir.absolutePath)
             currentDir = dir
             pathTv.text = "📂 " + dir.absolutePath
             listLayout.removeAllViews()
@@ -308,7 +324,7 @@ object FolderPickerHelper {
                     setPadding(dp(10), dp(8), dp(10), dp(8))
                     background = context.pillDrawable(ReaderTheme.EINK_PAPER, ReaderTheme.EINK_BORDER)
                     setOnClickListener {
-                        searchInput.text?.clear()
+                        clearSearchQuietly()
                         performRender(parent)
                     }
                 }
@@ -324,11 +340,18 @@ object FolderPickerHelper {
                 })
             }
 
-            // 2. Query Subdirectories & Matching Files
-            val rawFiles = try {
-                dir.listFiles() ?: emptyArray()
-            } catch (_: Throwable) {
-                emptyArray()
+            // 2. Query Subdirectories & Matching Files (reuse in-memory cache when filtering/toggling in same dir)
+            val rawFiles = if (dirChanged) {
+                val scanned = try {
+                    dir.listFiles() ?: emptyArray()
+                } catch (_: Throwable) {
+                    emptyArray()
+                }
+                cachedDirPath = dir.absolutePath
+                cachedRawFiles = scanned
+                scanned
+            } else {
+                cachedRawFiles
             }
 
             val query = searchQuery.trim().lowercase(Locale.ROOT)
@@ -363,7 +386,7 @@ object FolderPickerHelper {
                     isClickable = true
                     background = context.pillDrawable(ReaderTheme.EINK_CARD_BG, Color.TRANSPARENT)
                     setOnClickListener {
-                        searchInput.text?.clear()
+                        clearSearchQuietly()
                         performRender(sub)
                     }
                 }
@@ -487,12 +510,12 @@ object FolderPickerHelper {
             for ((label, target) in list) {
                 val btn = context.pillButton(label, ReaderTheme.EINK_INK, ReaderTheme.EINK_CARD_BG, ReaderTheme.EINK_BORDER) {
                     if (target.exists() && target.canRead()) {
-                        searchInput.text?.clear()
+                        clearSearchQuietly()
                         performRender(target)
                     } else {
                         target.mkdirs()
                         if (target.exists() && target.canRead()) {
-                            searchInput.text?.clear()
+                            clearSearchQuietly()
                             performRender(target)
                         } else {
                             Toast.makeText(context, "$label 폴더에 접근할 수 없습니다.", Toast.LENGTH_SHORT).show()
@@ -508,12 +531,16 @@ object FolderPickerHelper {
         }
         setupQuickJumps()
 
-        // TextWatcher for real-time search
+        // TextWatcher for real-time search (debounced 180ms + cached directory listing)
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (suppressSearchRender) return
                 searchQuery = s?.toString() ?: ""
-                performRender(currentDir)
+                searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+                val r = Runnable { performRender(currentDir) }
+                searchDebounceRunnable = r
+                searchDebounceHandler.postDelayed(r, 180L)
             }
             override fun afterTextChanged(s: Editable?) {}
         })
@@ -529,7 +556,7 @@ object FolderPickerHelper {
             if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
                 val parent = currentDir.parentFile
                 if (parent != null && parent.canRead() && parent.absolutePath != currentDir.absolutePath) {
-                    searchInput.text?.clear()
+                    clearSearchQuietly()
                     performRender(parent)
                     true
                 } else {
@@ -541,7 +568,9 @@ object FolderPickerHelper {
             }
         }
 
-        dlg.showWithOptimalWidth(context, enforceBalancedMargins = true)
+        dlg.showWithOptimalWidth(context, enforceBalancedMargins = true, onDismiss = {
+            searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
+        })
     }
 
     private fun thinDivider(context: Context): View {

@@ -830,8 +830,12 @@ class ReaderActivity : Activity(), ReaderView.Listener {
 
     private fun showResult(r: PageResult, dir: Int) {
         dismissHighlightDeleteButton()
-        view.selectionRects = null
-        currentSelectionRange = null
+        if (!crossPageSelectionActive) {
+            dismissSelectionBar()
+            view.selectionRects = null
+            currentSelectionRange = null
+            selectionAnchorRange = null
+        }
         when (r) {
             is PageResult.Ready -> {
                 view.showPage(r.bitmap, dir)
@@ -847,9 +851,28 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 updateBookmarkIndicator()
                 val loc = engine.currentLocation()
                 checkPeriodicAutoSave(loc)
+                if (crossPageSelectionActive) {
+                    val anchor = selectionAnchorRange
+                    val curSel = currentSelectionRange
+                    if (anchor != null && curSel != null && loc.chapterIndex == anchor.chapterIndex) {
+                        view.selectionRects = engine.selectionBounds(curSel)
+                        showSelectionBar(curSel, continuingHint = true)
+                    } else {
+                        crossPageSelectionActive = false
+                        if (curSel != null) {
+                            view.selectionRects = null
+                            showSelectionBar(curSel, continuingHint = false)
+                            toast(L10n.t("챕터가 바뀌어 이전 챕터의 선택 영역을 유지합니다", "Chapter changed; keeping previous chapter selection"))
+                        }
+                    }
+                }
                 if (highlights.any { it.chapter == loc.chapterIndex && it.kind == 0 } || book?.format == "PDF" || path.endsWith(".pdf", true)) {
                     if (::strategy.isInitialized && strategy.kind != DisplayKind.LCD_OLED) {
-                        view.postDelayed({ doFlash(if (strategy.kind == DisplayKind.COLOR_EINK) RefreshMode.FULL_GC16 else RefreshMode.FULL_INVERT) }, 50)
+                        view.postDelayed({
+                            if (!isFinishing && !isDestroyed) {
+                                doFlash(if (strategy.kind == DisplayKind.COLOR_EINK) RefreshMode.FULL_GC16 else RefreshMode.FULL_INVERT)
+                            }
+                        }, 50)
                     }
                 }
                 if (view.readingRulerEnabled) {
@@ -858,6 +881,10 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 }
             }
             PageResult.EndOfBook -> {
+                if (crossPageSelectionActive) {
+                    crossPageSelectionActive = false
+                    currentSelectionRange?.let { showSelectionBar(it, continuingHint = false) }
+                }
                 val now = System.currentTimeMillis()
                 val bTitle = book?.title?.ifBlank { null } ?: java.io.File(path).nameWithoutExtension
                 val bAuthor = book?.author ?: ""
@@ -870,15 +897,31 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                     toast("마지막 페이지입니다")
                 }
             }
-            PageResult.StartOfBook -> toast("첫 페이지입니다")
-            is PageResult.Failure -> toast("오류: ${r.cause.message}")
+            PageResult.StartOfBook -> {
+                if (crossPageSelectionActive) {
+                    crossPageSelectionActive = false
+                    currentSelectionRange?.let { showSelectionBar(it, continuingHint = false) }
+                }
+                toast("첫 페이지입니다")
+            }
+            is PageResult.Failure -> {
+                if (crossPageSelectionActive) {
+                    crossPageSelectionActive = false
+                    currentSelectionRange?.let { showSelectionBar(it, continuingHint = false) }
+                }
+                toast("오류: ${r.cause.message}")
+            }
         }
     }
 
     private fun turn(forward: Boolean, speakAfter: Boolean = false) {
         dismissHighlightDeleteButton()
-        view.selectionRects = null
-        currentSelectionRange = null
+        if (!crossPageSelectionActive) {
+            dismissSelectionBar()
+            view.selectionRects = null
+            currentSelectionRange = null
+            selectionAnchorRange = null
+        }
         if (app.prefs.autoTurnEnabled) {
             resetAutoPageTurnTimer()
         }
@@ -919,6 +962,19 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     override fun onAnyTouch() { resetIdle() }
 
     override fun onSingleTap(x: Float, y: Float): Boolean {
+        if (activeSelectionBar != null && selectionAnchorRange != null && !engine.isImageBased) {
+            val anchor = selectionAnchorRange!!
+            if (anchor.chapterIndex != engine.currentLocation().chapterIndex) {
+                return false
+            }
+            val extended = engine.extendSelectionToSentenceAt(anchor, x.toInt(), y.toInt())
+            if (extended != currentSelectionRange) {
+                currentSelectionRange = extended
+                view.selectionRects = engine.selectionBounds(extended)
+                showSelectionBar(extended, continuingHint = crossPageSelectionActive)
+            }
+            return true
+        }
         if (activeHighlightDeleteAnchor != null) {
             dismissHighlightDeleteButton()
             return true
@@ -1045,8 +1101,12 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                 dismissHighlightDeleteButton()
                 val bTitle = (book?.title?.ifBlank { null } ?: engine.bookTitle.ifBlank { null } ?: File(path).nameWithoutExtension)
                 val bAuthor = book?.author?.ifBlank { null } ?: engine.bookAuthor
-                val coverBmp = book?.coverPath?.let { p -> if (java.io.File(p).exists()) android.graphics.BitmapFactory.decodeFile(p) else null }
-                AndroidShareHelper.showSnsShareDialog(this@ReaderActivity, bTitle, bAuthor, h.quote, h.note.ifBlank { null }, isEink = !isLcd, coverBitmap = coverBmp)
+                scope.launch {
+                    val coverBmp = decodeCoverSampledOnIo(book?.coverPath)
+                    if (!isFinishing && !isDestroyed) {
+                        AndroidShareHelper.showSnsShareDialog(this@ReaderActivity, bTitle, bAuthor, h.quote, h.note.ifBlank { null }, isEink = !isLcd, coverBitmap = coverBmp)
+                    }
+                }
             }
         }
         container.addView(snsBtn)
@@ -1121,8 +1181,10 @@ class ReaderActivity : Activity(), ReaderView.Listener {
         var targetX = (lastRect.right - dp(24)).toInt()
         var targetY = (lastRect.top - totalH - dp(4)).toInt()
 
-        targetX = targetX.coerceIn(dp(8), screenW - totalW - dp(8))
-        targetY = targetY.coerceIn(dp(8), screenH - totalH - dp(8))
+        val maxX = (screenW - totalW - dp(8)).coerceAtLeast(dp(8))
+        val maxY = (screenH - totalH - dp(8)).coerceAtLeast(dp(8))
+        targetX = targetX.coerceIn(dp(8), maxX)
+        targetY = targetY.coerceIn(dp(8), maxY)
 
         val lp = FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
             leftMargin = targetX
@@ -1168,40 +1230,268 @@ class ReaderActivity : Activity(), ReaderView.Listener {
         else { frontlight.setWarmth(v); showHud("색온도 ${(v * 100).toInt()}%") }
     }
 
+    private suspend fun decodeCoverSampledOnIo(coverPath: String?): Bitmap? {
+        if (coverPath.isNullOrBlank()) return null
+        return withContext(Dispatchers.IO) {
+            try {
+                val f = java.io.File(coverPath)
+                if (!f.exists()) return@withContext null
+                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                android.graphics.BitmapFactory.decodeFile(coverPath, opts)
+                if (opts.outWidth <= 0 || opts.outHeight <= 0) return@withContext null
+                var s = 1
+                while (opts.outWidth / s > 720 || opts.outHeight / s > 1024) s *= 2
+                android.graphics.BitmapFactory.decodeFile(
+                    coverPath,
+                    android.graphics.BitmapFactory.Options().apply {
+                        inSampleSize = s
+                        inPreferredConfig = Bitmap.Config.RGB_565
+                    }
+                )
+            } catch (_: Throwable) { null }
+        }
+    }
+
     private var currentSelectionRange: TextRange? = null
+    private var selectionAnchorRange: TextRange? = null
+    private var crossPageSelectionActive: Boolean = false
+    private var activeSelectionBar: View? = null
+    private var lastSelectionDragMs: Long = 0L
+    private var hasPendingDrag: Boolean = false
+    private var pendingDragX: Int = 0
+    private var pendingDragY: Int = 0
+
+    private fun dismissSelectionBar() {
+        activeSelectionBar?.let {
+            try { rootFrame.removeView(it) } catch (_: Throwable) {}
+            activeSelectionBar = null
+        }
+    }
+
+    private fun clearAllSelection() {
+        crossPageSelectionActive = false
+        hasPendingDrag = false
+        dismissSelectionBar()
+        currentSelectionRange = null
+        selectionAnchorRange = null
+        view.selectionRects = null
+    }
 
     override fun onSelectionStart(x: Int, y: Int) {
+        dismissHighlightDeleteButton()
+        clearAllSelection()
         val r = engine.hitTest(x, y) ?: return
+        selectionAnchorRange = r
         currentSelectionRange = r
+        lastSelectionDragMs = System.currentTimeMillis()
         view.selectionRects = engine.selectionBounds(r)
     }
 
     override fun onSelectionDrag(x: Int, y: Int) {
-        val startRange = currentSelectionRange ?: return
-        val extended = engine.extendSelection(startRange, x, y)
+        val anchor = selectionAnchorRange ?: return
+        val now = System.currentTimeMillis()
+        // On E-Ink, throttle drag redraws to ~7fps (~140ms) to avoid 60Hz partial-refresh ghosting & lag
+        if (view.isEinkDisplay && now - lastSelectionDragMs < 140L) {
+            pendingDragX = x
+            pendingDragY = y
+            hasPendingDrag = true
+            return
+        }
+        hasPendingDrag = false
+        val extended = engine.extendSelection(anchor, x, y)
+        val prev = currentSelectionRange
+        if (prev != null && prev.startChar == extended.startChar && prev.endChar == extended.endChar) return
+        lastSelectionDragMs = now
         currentSelectionRange = extended
         view.selectionRects = engine.selectionBounds(extended)
     }
 
     override fun onSelectionEnd() {
+        if (hasPendingDrag) {
+            hasPendingDrag = false
+            selectionAnchorRange?.let { anchor ->
+                val extended = engine.extendSelection(anchor, pendingDragX, pendingDragY)
+                currentSelectionRange = extended
+                view.selectionRects = engine.selectionBounds(extended)
+            }
+        }
         val r = currentSelectionRange
         if (r == null) {
-            view.selectionRects = null
+            clearAllSelection()
             return
         }
-        showSelectionMenu(r)
+        if (engine.isImageBased) {
+            showSelectionMenu(r)
+        } else {
+            showSelectionBar(r, continuingHint = false)
+        }
     }
 
     override fun onSelectionCancel() {
-        currentSelectionRange = null
-        view.selectionRects = null
+        clearAllSelection()
     }
 
     override fun onLongPress(x: Int, y: Int) {
         val r = engine.hitTest(x, y) ?: return
+        selectionAnchorRange = r
         currentSelectionRange = r
         view.selectionRects = engine.selectionBounds(r)
-        showSelectionMenu(r)
+        if (engine.isImageBased) {
+            showSelectionMenu(r)
+        } else {
+            showSelectionBar(r, continuingHint = false)
+        }
+    }
+
+    /**
+     * E-Ink-optimized zero-drag Selection Adjustment & Cross-Page Continuation Bar.
+     * Lets users expand by sentence or continue onto the next page with single crisp taps.
+     */
+    private fun showSelectionBar(r: TextRange, continuingHint: Boolean) {
+        dismissSelectionBar()
+        val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
+        val strokePx = ReaderTheme.einkStrokePx(this, isLcd)
+        val bgCol = if (isLcd) Color.WHITE else ReaderTheme.EINK_PAPER
+        val borderCol = if (isLcd) ReaderTheme.EINK_BORDER else ReaderTheme.EINK_INK
+        val inkCol = ReaderTheme.EINK_INK
+        val mutedCol = ReaderTheme.EINK_MUTED
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(bgCol)
+                cornerRadius = dp(10).toFloat()
+                setStroke(strokePx, borderCol)
+            }
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            elevation = if (isLcd) dp(6).toFloat() else 0f
+            isClickable = true
+            isFocusable = true
+        }
+
+        val cleanSnippet = r.text.replace(Regex("\\s+"), " ").trim()
+        val headerText = if (continuingHint) {
+            L10n.t("이어선택 중 · 끝 문장을 탭하세요 (${cleanSnippet.length}자)", "Continuing · Tap ending sentence (${cleanSnippet.length} chars)")
+        } else {
+            val preview = if (cleanSnippet.length > 34) cleanSnippet.take(34) + "…" else cleanSnippet
+            "“$preview” (${cleanSnippet.length}${L10n.t("자", "c")})"
+        }
+
+        val headerTv = TextView(this).apply {
+            text = headerText
+            setPtSize(7.5f)
+            typeface = ReaderTheme.uiFontBold
+            setTextColor(if (continuingHint && isLcd) ReaderTheme.ACCENT_PRIMARY_BLUE else mutedCol)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(4), 0, dp(4), dp(4))
+        }
+        bar.addView(headerTv)
+
+        val isCompactW = resources.displayMetrics.widthPixels < dp(360)
+        fun makeActionChip(label: String, emphasized: Boolean = false, onClick: () -> Unit): TextView {
+            return TextView(this).apply {
+                text = label
+                setPtSize(if (isCompactW) 7.0f else 7.6f)
+                typeface = ReaderTheme.uiFontBold
+                setTextColor(if (emphasized) Color.WHITE else inkCol)
+                gravity = Gravity.CENTER
+                isSingleLine = true
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(dp(if (isCompactW) 4 else 6), dp(5), dp(if (isCompactW) 4 else 6), dp(5))
+                background = GradientDrawable().apply {
+                    setColor(if (emphasized) (if (isLcd) ReaderTheme.ACCENT_PRIMARY_BLUE else inkCol) else (if (isLcd) 0xFFF3F4F6.toInt() else Color.WHITE))
+                    cornerRadius = dp(6).toFloat()
+                    setStroke(dp(1), if (emphasized) (if (isLcd) ReaderTheme.ACCENT_PRIMARY_BLUE else inkCol) else borderCol)
+                }
+                setOnClickListener { onClick() }
+            }
+        }
+
+        val sameChapter = (r.chapterIndex == engine.currentLocation().chapterIndex)
+        if (sameChapter) {
+            // Row 1: Zero-drag E-Ink range tuning & Cross-Page Continuation
+            val row1 = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val prevSentBtn = makeActionChip(L10n.t("◀ 앞 문장", "◀ Prev")) {
+                val cur = currentSelectionRange ?: return@makeActionChip
+                val updated = engine.expandSelectionBySentence(cur, expandStart = true)
+                currentSelectionRange = updated
+                selectionAnchorRange = selectionAnchorRange?.let { a ->
+                    a.copy(startChar = minOf(a.startChar, updated.startChar))
+                } ?: updated
+                view.selectionRects = engine.selectionBounds(updated)
+                showSelectionBar(updated, continuingHint = crossPageSelectionActive)
+            }
+            val nextSentBtn = makeActionChip(L10n.t("뒤 문장 ▶", "Next ▶")) {
+                val cur = currentSelectionRange ?: return@makeActionChip
+                val updated = engine.expandSelectionBySentence(cur, expandStart = false)
+                currentSelectionRange = updated
+                view.selectionRects = engine.selectionBounds(updated)
+                showSelectionBar(updated, continuingHint = crossPageSelectionActive)
+            }
+            val nextPageLabel = if (isCompactW) L10n.t("다음 페이지 ⏭", "Next Page ⏭") else L10n.t("다음 페이지 이어선택 ⏭", "Continue Next Page ⏭")
+            val nextPageBtn = makeActionChip(nextPageLabel, emphasized = true) {
+                crossPageSelectionActive = true
+                turn(forward = true)
+            }
+            row1.addView(prevSentBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+            row1.addView(nextSentBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+            row1.addView(nextPageBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.55f))
+            bar.addView(row1, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(5) })
+        }
+
+        // Row 2: Instant Save & Full Menu
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val solidBtn = makeActionChip(L10n.t("밑줄", "Underline")) {
+            val cur = currentSelectionRange ?: return@makeActionChip
+            clearAllSelection()
+            saveHighlight(cur, 0, "")
+        }
+        val bgBtn = makeActionChip(L10n.t("배경", "Highlight")) {
+            val cur = currentSelectionRange ?: return@makeActionChip
+            clearAllSelection()
+            saveHighlight(cur, 2, "")
+        }
+        val noteBtn = makeActionChip(L10n.t("✎ 메모", "✎ Note")) {
+            val cur = currentSelectionRange ?: return@makeActionChip
+            clearAllSelection()
+            inputDialog(L10n.t("독서 메모 작성", "Write Reading Note"), multiline = true) { saveHighlight(cur, 0, it) }
+        }
+        val moreBtn = makeActionChip(L10n.t("더보기 ⋯", "More ⋯")) {
+            val cur = currentSelectionRange ?: return@makeActionChip
+            crossPageSelectionActive = false
+            dismissSelectionBar()
+            showSelectionMenu(cur)
+        }
+        val cancelBtn = makeActionChip("✕") {
+            clearAllSelection()
+        }
+        row2.addView(solidBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+        row2.addView(bgBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
+        row2.addView(noteBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(4) })
+        row2.addView(moreBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(4) })
+        row2.addView(cancelBtn, LinearLayout.LayoutParams(dp(34), ViewGroup.LayoutParams.WRAP_CONTENT))
+        bar.addView(row2, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+
+        // Smart placement: dock at bottom unless selection is near the bottom third, then dock at top;
+        // cap width to 520dp so tablets/foldables/landscape keep a crisp, ergonomic bar width.
+        val rects = view.selectionRects
+        val selBottom = rects?.maxOfOrNull { it.bottom } ?: 0f
+        val dockAtTop = rects != null && selBottom > (view.height * 0.65f)
+        val gravity = if (dockAtTop) (Gravity.TOP or Gravity.CENTER_HORIZONTAL) else (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+        val availW = (resources.displayMetrics.widthPixels - dp(20)).coerceAtLeast(dp(240))
+        val barW = minOf(availW, dp(520))
+        val lp = FrameLayout.LayoutParams(barW, ViewGroup.LayoutParams.WRAP_CONTENT, gravity).apply {
+            if (dockAtTop) topMargin = dp(14) else bottomMargin = dp(28)
+        }
+        rootFrame.addView(bar, lp)
+        activeSelectionBar = bar
     }
 
     private fun showSelectionMenu(r: TextRange) {
@@ -1232,9 +1522,8 @@ class ReaderActivity : Activity(), ReaderView.Listener {
         menuItems += optShare
         menuItems += optCancel
 
-        listDialog("“" + r.text.take(60) + "”", menuItems) { idx ->
-            view.selectionRects = null
-            currentSelectionRange = null
+        listDialog("“" + r.text.take(60) + "”", menuItems, onDismiss = { clearAllSelection() }) { idx ->
+            clearAllSelection()
             val label = menuItems[idx]
             when (label) {
                 optSolid -> saveHighlight(r, 0, "")
@@ -1270,8 +1559,12 @@ class ReaderActivity : Activity(), ReaderView.Listener {
                             saveHighlight(r, 0, noteText)
                         },
                         onShareQuote = {
-                            val coverBmp = book?.coverPath?.let { p -> if (java.io.File(p).exists()) android.graphics.BitmapFactory.decodeFile(p) else null }
-                            AndroidShareHelper.showSnsShareDialog(this@ReaderActivity, bTitle, bAuthor, r.text, null, isEink = !isLcd, coverBitmap = coverBmp)
+                            scope.launch {
+                                val coverBmp = decodeCoverSampledOnIo(book?.coverPath)
+                                if (!isFinishing && !isDestroyed) {
+                                    AndroidShareHelper.showSnsShareDialog(this@ReaderActivity, bTitle, bAuthor, r.text, null, isEink = !isLcd, coverBitmap = coverBmp)
+                                }
+                            }
                         }
                     )
                 }
@@ -3102,15 +3395,17 @@ class ReaderActivity : Activity(), ReaderView.Listener {
             } catch (_: Throwable) {}
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            view.keepScreenOn = false
-            rootFrame.keepScreenOn = false
+            if (::view.isInitialized) view.keepScreenOn = false
+            if (::rootFrame.isInitialized) rootFrame.keepScreenOn = false
             ttsControlPanel?.keepScreenOn = false
             try {
                 if (ttsWakeLock?.isHeld == true) {
                     ttsWakeLock?.release()
                 }
             } catch (_: Throwable) {}
-            resetIdle()
+            if (::tts.isInitialized && ::frontlight.isInitialized && !isFinishing && !isDestroyed) {
+                resetIdle()
+            }
         }
     }
 
@@ -4344,11 +4639,28 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     }
     override fun onPause() {
         super.onPause()
-        orientationMgr.stop()
-        saveProgress()
-        app.flushReadingStatsImmediate()
-        pauseTts()
+        if (::orientationMgr.isInitialized) orientationMgr.stop()
+        handler.removeCallbacks(idleDim)
+        stopAutoPageTurn()
+        handler.removeCallbacks(pomodoroRunnable)
+        if (opened) saveProgress()
+        if (::app.isInitialized) app.flushReadingStatsImmediate()
+        if (::tts.isInitialized) pauseTts()
         applyTtsKeepScreenOn(false)
+        handler.removeCallbacks(idleDim)
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (activeSelectionBar != null) {
+            clearAllSelection()
+            return
+        }
+        if (activeHighlightDeleteAnchor != null) {
+            dismissHighlightDeleteButton()
+            return
+        }
+        super.onBackPressed()
     }
 
         override fun finish() { super.finish(); overridePendingTransition(0, 0) }
@@ -4810,12 +5122,15 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     }
 
     override fun onDestroy() {
+        opened = false
         applyTtsKeepScreenOn(false)
         stopAutoPageTurn()
         handler.removeCallbacksAndMessages(null)
-        app.flushReadingStatsImmediate()
-        tts.shutdown()
+        if (::app.isInitialized) app.flushReadingStatsImmediate()
+        if (::tts.isInitialized) tts.shutdown()
         scope.cancel()
+        if (::view.isInitialized) view.clearPage()
+        engine.setListener(null)
         engine.close()
         super.onDestroy()
     }
