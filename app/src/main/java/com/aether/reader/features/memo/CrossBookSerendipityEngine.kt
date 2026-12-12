@@ -307,7 +307,7 @@ object CrossBookSerendipityEngine {
         c.drawText(memoText, x0 + 44f, y1 - 42f, memoPaint)
     }
 
-    private fun drawMultilineText(c: Canvas, text: String, x: Float, y: Float, maxWidth: Float, paint: Paint, maxLines: Int, lineSpacing: Float) {
+    internal fun drawMultilineText(c: Canvas, text: String, x: Float, y: Float, maxWidth: Float, paint: Paint, maxLines: Int, lineSpacing: Float) {
         var curY = y
         var lineCount = 0
         val words = text.split(" ")

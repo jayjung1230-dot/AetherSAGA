@@ -752,80 +752,15 @@ object GeminiDialogHelper {
         chapterTitle: String,
         quote: String,
         history: List<ChatMessage>
-    ): String = withContext(Dispatchers.IO) {
-        val model = "gemini-1.5-flash"
-        val urlStr = "https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent"
-        val url = URL(urlStr)
-        val conn = url.openConnection() as HttpURLConnection
-        try {
-            conn.requestMethod = "POST"
-            conn.connectTimeout = 15000
-            conn.readTimeout = 25000
-            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
-            conn.setRequestProperty("x-goog-api-key", apiKey.trim())
-            conn.doOutput = true
-
-            val systemInstruction = "당신은 도서 《$bookTitle》(저자: $bookAuthor, 챕터: $chapterTitle)의 지적인 독서 어시스턴트입니다. 인용구: \"$quote\". 문맥을 고려하여 명쾌하고 깊이 있는 통찰을 한국어로 친절하게 제공하세요."
-            val contentsArray = JSONArray()
-
-            val sysTurn = JSONObject().apply {
-                put("role", "user")
-                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", systemInstruction) }) })
-            }
-            contentsArray.put(sysTurn)
-
-            val ackTurn = JSONObject().apply {
-                put("role", "model")
-                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", "네, 《$bookTitle》의 해당 문맥에 맞추어 유익하고 명쾌한 독서 해설과 토론을 진행하겠습니다.") }) })
-            }
-            contentsArray.put(ackTurn)
-
-            for (m in history) {
-                val turn = JSONObject().apply {
-                    put("role", if (m.isUser) "user" else "model")
-                    put("parts", JSONArray().apply { put(JSONObject().apply { put("text", m.text) }) })
-                }
-                contentsArray.put(turn)
-            }
-
-            val payload = JSONObject().apply {
-                put("contents", contentsArray)
-                put("generationConfig", JSONObject().apply {
-                    put("temperature", 0.7)
-                    put("maxOutputTokens", 1000)
-                })
-            }
-
-            conn.outputStream.use { os ->
-                os.write(payload.toString().toByteArray(Charsets.UTF_8))
-                os.flush()
-            }
-
-            val code = conn.responseCode
-            if (code == 200) {
-                val respStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-                val json = JSONObject(respStr)
-                val text = json.optJSONArray("candidates")
-                    ?.optJSONObject(0)
-                    ?.optJSONObject("content")
-                    ?.optJSONArray("parts")
-                    ?.optJSONObject(0)
-                    ?.optString("text", "")
-                    ?.trim()
-                if (text.isNullOrEmpty()) throw IOException("Empty or safety-blocked response from Gemini API")
-                text
-            } else {
-                val errStr = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "HTTP $code"
-                val errorMsg = try {
-                    JSONObject(errStr).optJSONObject("error")?.optString("message")?.ifBlank { errStr } ?: errStr
-                } catch (_: Throwable) {
-                    errStr
-                }
-                throw IOException("Gemini API ($code): $errorMsg")
-            }
-        } finally {
-            conn.disconnect()
-        }
+    ): String {
+        val systemInstruction = "당신은 도서 《$bookTitle》(저자: $bookAuthor, 챕터: $chapterTitle)의 지적인 독서 어시스턴트입니다. 인용구: \"$quote\". 문맥을 고려하여 명쾌하고 깊이 있는 통찰을 한국어로 친절하게 제공하세요."
+        val ackMessage = "네, 《$bookTitle》의 해당 문맥에 맞추어 유익하고 명쾌한 독서 해설과 토론을 진행하겠습니다."
+        return com.aether.reader.features.gemini.GeminiApiClient.generateChatReply(
+            apiKey = apiKey,
+            systemInstruction = systemInstruction,
+            ackMessage = ackMessage,
+            history = history.map { it.isUser to it.text }
+        )
     }
 
     private fun openGeminiWithPrompt(

@@ -36,7 +36,10 @@ import org.json.JSONObject
 import java.io.File
 import kotlin.math.abs
 
-class ReaderActivity : Activity(), ReaderView.Listener {
+class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
+
+    override fun getFrontlightController(): FrontlightController? =
+        if (::frontlight.isInitialized) frontlight else null
     override fun attachBaseContext(newBase: android.content.Context) {
         val p = Prefs(newBase)
         val lang = p.getEffectiveLanguage(newBase)
@@ -572,10 +575,38 @@ class ReaderActivity : Activity(), ReaderView.Listener {
         overlayContainer.addView(bottomPanel, FrameLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
     }
 
+    private enum class ReaderMode { READING, OVERLAY, SELECTING, HIGHLIGHT_POPOVER, TTS }
+    private var readerMode: ReaderMode = ReaderMode.READING
+
+    /**
+     * Unified interaction mode coordinator: entering any interactive mode automatically
+     * cleans up mutually exclusive popups/overlays so features never conflict.
+     */
+    private fun enterReaderMode(next: ReaderMode) {
+        if (next != ReaderMode.SELECTING) {
+            if (activeSelectionBar != null || currentSelectionRange != null) {
+                clearAllSelection()
+            }
+        }
+        if (next != ReaderMode.HIGHLIGHT_POPOVER) {
+            if (activeHighlightDeleteAnchor != null) {
+                dismissHighlightDeleteButton()
+            }
+        }
+        if (next != ReaderMode.OVERLAY) {
+            if (::overlayContainer.isInitialized && overlayContainer.visibility == View.VISIBLE) {
+                overlayContainer.visibility = View.GONE
+                if (::view.isInitialized) view.hideSystemBars()
+            }
+        }
+        readerMode = next
+    }
+
     private fun toggleOverlay() {
         if (overlayContainer.visibility == View.VISIBLE) {
             hideOverlay()
         } else {
+            enterReaderMode(ReaderMode.OVERLAY)
             syncOverlayState()
             overlayContainer.visibility = View.VISIBLE
         }
@@ -584,6 +615,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     private fun hideOverlay() {
         overlayContainer.visibility = View.GONE
         view.hideSystemBars()
+        if (readerMode == ReaderMode.OVERLAY) readerMode = ReaderMode.READING
     }
 
     private fun formatEstimatedTime(remainingPages: Int, secPerPage: Double): String {
@@ -1025,6 +1057,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     }
 
     private fun showHighlightDeleteAnchor(h: HighlightEntity, lastRect: RectF) {
+        enterReaderMode(ReaderMode.HIGHLIGHT_POPOVER)
         dismissHighlightDeleteButton()
 
         val container = LinearLayout(this).apply {
@@ -1236,22 +1269,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     private suspend fun decodeCoverSampledOnIo(coverPath: String?): Bitmap? {
         if (coverPath.isNullOrBlank()) return null
         return withContext(Dispatchers.IO) {
-            try {
-                val f = java.io.File(coverPath)
-                if (!f.exists()) return@withContext null
-                val opts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                android.graphics.BitmapFactory.decodeFile(coverPath, opts)
-                if (opts.outWidth <= 0 || opts.outHeight <= 0) return@withContext null
-                var s = 1
-                while (opts.outWidth / s > 720 || opts.outHeight / s > 1024) s *= 2
-                android.graphics.BitmapFactory.decodeFile(
-                    coverPath,
-                    android.graphics.BitmapFactory.Options().apply {
-                        inSampleSize = s
-                        inPreferredConfig = Bitmap.Config.RGB_565
-                    }
-                )
-            } catch (_: Throwable) { null }
+            com.aether.reader.data.decodeSampledBitmapFile(coverPath, 720, 1024)
         }
     }
 
@@ -1281,9 +1299,12 @@ class ReaderActivity : Activity(), ReaderView.Listener {
     }
 
     override fun onSelectionStart(x: Int, y: Int) {
-        dismissHighlightDeleteButton()
+        enterReaderMode(ReaderMode.SELECTING)
         clearAllSelection()
-        val r = engine.hitTest(x, y) ?: return
+        val r = engine.hitTest(x, y) ?: run {
+            readerMode = ReaderMode.READING
+            return
+        }
         selectionAnchorRange = r
         currentSelectionRange = r
         lastSelectionDragMs = System.currentTimeMillis()
@@ -3352,6 +3373,7 @@ class ReaderActivity : Activity(), ReaderView.Listener {
         if (ttsControlPanel == null) {
             buildTtsControlPanel()
         }
+        enterReaderMode(ReaderMode.TTS)
         ttsControlPanel?.visibility = View.VISIBLE
         updateTtsVoiceDisplay()
 

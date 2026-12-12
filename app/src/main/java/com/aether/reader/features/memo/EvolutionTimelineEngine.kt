@@ -309,33 +309,6 @@ object EvolutionTimelineEngine {
     }
 
     private fun drawMultiline(c: Canvas, text: String, x: Float, y: Float, maxWidth: Float, paint: Paint, maxLines: Int, lineSpacing: Float) {
-        var curY = y
-        var lineCount = 0
-        val words = text.split(" ")
-        var currentLine = ""
-
-        for (idx in words.indices) {
-            val word = words[idx]
-            val testLine = if (currentLine.isEmpty()) word else "$currentLine $word"
-            if (paint.measureText(testLine) > maxWidth && currentLine.isNotEmpty()) {
-                c.drawText(currentLine, x, curY, paint)
-                curY += paint.textSize + lineSpacing
-                lineCount++
-                if (lineCount >= maxLines - 1) {
-                    var rem = words.subList(idx, words.size).joinToString(" ")
-                    while (rem.length > 1 && paint.measureText("$rem...") > maxWidth) {
-                        rem = rem.dropLast(1)
-                    }
-                    c.drawText("$rem...", x, curY, paint)
-                    return
-                }
-                currentLine = word
-            } else {
-                currentLine = testLine
-            }
-        }
-        if (currentLine.isNotEmpty() && lineCount < maxLines) {
-            c.drawText(currentLine, x, curY, paint)
-        }
+        CrossBookSerendipityEngine.drawMultilineText(c, text, x, y, maxWidth, paint, maxLines, lineSpacing)
     }
 }

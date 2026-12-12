@@ -88,6 +88,14 @@ fun TextView.setPtSize(pt: Float) {
  * [customHeight] allows specialized windows (e.g. flashcard, highlight browsing) to specify purpose-fitted heights.
  */
 /**
+ * Explicit contract for Activities that host a [com.aether.reader.platform.FrontlightController],
+ * replacing fragile reflection (`getDeclaredField("frontlight")`) so R8 minification stays 100% safe.
+ */
+interface FrontlightHost {
+    fun getFrontlightController(): com.aether.reader.platform.FrontlightController?
+}
+
+/**
  * Registry of active dialogs to automatically re-fit window bounds on orientation or configuration change.
  */
 object ActiveDialogRegistry {
@@ -283,25 +291,11 @@ fun android.app.AlertDialog.showWithOptimalWidth(
     // If active inside ReaderActivity, attach dialog window to FrontlightController for live tint & brightness overlay
     setOnDismissListener {
         ActiveDialogRegistry.unregister(this)
-        if (context is ReaderActivity) {
-            try {
-                val flField = ReaderActivity::class.java.getDeclaredField("frontlight")
-                flField.isAccessible = true
-                val fl = flField.get(context) as? com.aether.reader.platform.FrontlightController
-                fl?.detachDialogWindow()
-            } catch (_: Throwable) {}
-        }
+        (context as? FrontlightHost)?.getFrontlightController()?.detachDialogWindow()
         onDismiss?.invoke()
     }
 
-    if (context is ReaderActivity) {
-        try {
-            val flField = ReaderActivity::class.java.getDeclaredField("frontlight")
-            flField.isAccessible = true
-            val fl = flField.get(context) as? com.aether.reader.platform.FrontlightController
-            fl?.attachDialogWindow(w)
-        } catch (_: Throwable) {}
-    }
+    (context as? FrontlightHost)?.getFrontlightController()?.attachDialogWindow(w)
 
     if (onBack != null) {
         setOnCancelListener {

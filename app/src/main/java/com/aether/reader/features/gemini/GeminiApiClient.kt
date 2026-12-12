@@ -111,6 +111,86 @@ object GeminiApiClient {
     }
 
     /**
+     * Executes a multi-turn chat request to Gemini API (shared by GeminiDialogHelper).
+     */
+    suspend fun generateChatReply(
+        apiKey: String,
+        systemInstruction: String,
+        ackMessage: String,
+        history: List<Pair<Boolean, String>>,
+        temperature: Double = 0.7,
+        maxTokens: Int = 1000
+    ): String = withContext(Dispatchers.IO) {
+        val cleanKey = apiKey.trim()
+        if (cleanKey.isBlank()) throw IOException("Gemini API Key is missing.")
+
+        val url = URL(BASE_URL)
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            conn.requestMethod = "POST"
+            conn.connectTimeout = 15000
+            conn.readTimeout = 25000
+            conn.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            conn.setRequestProperty("x-goog-api-key", cleanKey)
+            conn.doOutput = true
+
+            val contentsArray = JSONArray()
+            contentsArray.put(JSONObject().apply {
+                put("role", "user")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", systemInstruction) }) })
+            })
+            contentsArray.put(JSONObject().apply {
+                put("role", "model")
+                put("parts", JSONArray().apply { put(JSONObject().apply { put("text", ackMessage) }) })
+            })
+            for ((isUser, text) in history) {
+                contentsArray.put(JSONObject().apply {
+                    put("role", if (isUser) "user" else "model")
+                    put("parts", JSONArray().apply { put(JSONObject().apply { put("text", text) }) })
+                })
+            }
+
+            val payload = JSONObject().apply {
+                put("contents", contentsArray)
+                put("generationConfig", JSONObject().apply {
+                    put("temperature", temperature)
+                    put("maxOutputTokens", maxTokens)
+                })
+            }
+
+            conn.outputStream.use { os ->
+                os.write(payload.toString().toByteArray(Charsets.UTF_8))
+                os.flush()
+            }
+
+            val code = conn.responseCode
+            if (code == 200) {
+                val respStr = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                val json = JSONObject(respStr)
+                val text = json.optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text", "")
+                    ?.trim()
+                if (text.isNullOrEmpty()) throw IOException("Empty or safety-blocked response from Gemini API")
+                text
+            } else {
+                val errStr = conn.errorStream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: "HTTP $code"
+                val errorMsg = try {
+                    JSONObject(errStr).optJSONObject("error")?.optString("message")?.ifBlank { errStr } ?: errStr
+                } catch (_: Throwable) {
+                    errStr
+                }
+                throw IOException("Gemini API ($code): $errorMsg")
+            }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    /**
      * Synthesizes a profound 1-2 sentence intellectual bridge connecting two contrasting books.
      */
     suspend fun generateSerendipityInsight(

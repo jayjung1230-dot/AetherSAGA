@@ -72,30 +72,8 @@ class LibraryActivity : Activity() {
         }
     }
 
-    private fun decodeSampledBitmap(path: String, reqWidth: Int, reqHeight: Int): Bitmap? {
-        try {
-            val options = BitmapFactory.Options().apply {
-                inJustDecodeBounds = true
-            }
-            BitmapFactory.decodeFile(path, options)
-            if (options.outWidth <= 0 || options.outHeight <= 0) return null
-
-            var inSampleSize = 1
-            if (options.outHeight > reqHeight || options.outWidth > reqWidth) {
-                val halfHeight: Int = options.outHeight / 2
-                val halfWidth: Int = options.outWidth / 2
-                while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
-                    inSampleSize *= 2
-                }
-            }
-            options.inSampleSize = inSampleSize.coerceAtLeast(1)
-            options.inJustDecodeBounds = false
-            options.inPreferredConfig = Bitmap.Config.RGB_565
-            return BitmapFactory.decodeFile(path, options)
-        } catch (_: Throwable) {
-            return null
-        }
-    }
+    private fun decodeSampledBitmap(path: String, reqWidth: Int, reqHeight: Int): Bitmap? =
+        com.aether.reader.data.decodeSampledBitmapFile(path, reqWidth, reqHeight)
 
     private val failedCoverPaths = java.util.Collections.synchronizedSet(HashSet<String>())
     private val inFlightCovers = java.util.Collections.synchronizedSet(HashSet<String>())
