@@ -46,7 +46,7 @@ class PdfContainer(
     private val pfd: ParcelFileDescriptor,
     override val title: String,
     private val layoutMode: String = "AUTO_CROP",
-    private val contrastBoost: Boolean = false
+    private val contrastBoostProvider: () -> Boolean = { false }
 ) : BookContainer {
     private val renderer: PdfRenderer = try {
         PdfRenderer(pfd)
@@ -197,6 +197,7 @@ class PdfContainer(
                     (dstY + dh).toInt().coerceIn(0, targetBmp.height)
                 )
                 val isDarkBg = (bgColor == Color.BLACK || bgColor == 0xFF121212.toInt() || bgColor == 0xFF141416.toInt())
+                val contrastBoost = contrastBoostProvider()
                 val filterPaint = if (contrastBoost || isDarkBg) {
                     val cm = ColorMatrix()
                     if (contrastBoost) {
@@ -295,7 +296,7 @@ class CbzContainer(
     customTitle: String? = null,
     private val splitMode: String = "AUTO_SPLIT",
     private val direction: String = "LTR",
-    private val contrastBoost: Boolean = true
+    private val contrastBoostProvider: () -> Boolean = { true }
 ) : BookContainer {
     private val streamer = com.aether.reader.comic.ArchiveStreamManager(null, path)
     override val title: String = customTitle?.takeIf { it.isNotBlank() } ?: File(path).nameWithoutExtension
@@ -359,7 +360,7 @@ class CbzContainer(
             targetBmp = targetBmp,
             reqW = targetBmp.width,
             reqH = targetBmp.height,
-            enhanceEink = contrastBoost && isLightBg
+            enhanceEink = contrastBoostProvider() && isLightBg
         )
     }
 

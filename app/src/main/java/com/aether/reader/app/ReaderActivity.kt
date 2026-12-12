@@ -2744,7 +2744,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 1 -> {
                     app.prefs.pdfContrastBoost = !app.prefs.pdfContrastBoost
                     toast(L10n.t("PDF E-Ink 대비 강화: ${if (app.prefs.pdfContrastBoost) "켜짐" else "꺼짐"}", "PDF Contrast Boost: ${if (app.prefs.pdfContrastBoost) "On" else "Off"}"))
-                    relayoutNow(reopenContainer = true)
+                    relayoutNow(reopenContainer = false)
                 }
             }
         }
@@ -2796,7 +2796,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 2 -> {
                     app.prefs.comicContrastBoost = !app.prefs.comicContrastBoost
                     toast(L10n.t("E-Ink 선명화 대비 필터: ${if (app.prefs.comicContrastBoost) "켜짐" else "꺼짐"}", "E-Ink Contrast Filter: ${if (app.prefs.comicContrastBoost) "On" else "Off"}"))
-                    relayoutNow(reopenContainer = true)
+                    relayoutNow(reopenContainer = false)
                 }
             }
         }

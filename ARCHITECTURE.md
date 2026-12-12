@@ -1,6 +1,6 @@
 # Aether SAGA – Architecture Overview
 
-> **Version:** `Ver. 2.6` (Official Release • 2026-11-13)  
+> **Version:** `Ver. 2.7` (Official Release • 2026-12-13)  
 > *"Aether SAGA, journeys through endless stories"*  
 > **Release Notes:** [RELEASE_NOTES.md](./RELEASE_NOTES.md)
 

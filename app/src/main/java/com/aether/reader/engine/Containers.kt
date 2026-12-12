@@ -369,10 +369,10 @@ object Containers {
 
         val appPrefs = (context?.applicationContext as? com.aether.reader.App)?.prefs
         val pdfMode = appPrefs?.pdfLayoutMode ?: "AUTO_CROP"
-        val pdfBoost = appPrefs?.pdfContrastBoost ?: false
+        val pdfBoostProvider: () -> Boolean = { appPrefs?.pdfContrastBoost ?: false }
         val comicSplit = appPrefs?.comicSplitMode ?: "AUTO_SPLIT"
         val comicDir = appPrefs?.comicDirection ?: "LTR"
-        val comicBoost = appPrefs?.comicContrastBoost ?: true
+        val comicBoostProvider: () -> Boolean = { appPrefs?.comicContrastBoost ?: true }
 
         // Zero-Copy ParcelFileDescriptor path for PDFs opened via SAF content:// URI
         if (fmt == BookFormat.PDF && cleanPath.startsWith("content://") && context != null) {
@@ -383,7 +383,7 @@ object Containers {
                     val rawName = hintTitle?.takeIf { it.isNotBlank() } ?: resolvedDisplayName.ifBlank {
                         try { URLDecoder.decode(uri.lastPathSegment ?: "Document.pdf", "UTF-8") } catch (_: Exception) { "Document.pdf" }
                     }.substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.')
-                    return PdfContainer(pfd, rawName, pdfMode, pdfBoost)
+                    return PdfContainer(pfd, rawName, pdfMode, pdfBoostProvider)
                 }
             } catch (_: Throwable) {
                 // Fall through to cached file copy if direct descriptor fails on specific cloud/SAF provider
@@ -429,9 +429,9 @@ object Containers {
                 BookFormat.PDF -> {
                     val f = File(actualPath)
                     val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoost)
+                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoostProvider)
                 }
-                BookFormat.CBZ, BookFormat.CBR -> CbzContainer(actualPath, cleanTitle, comicSplit, comicDir, comicBoost)
+                BookFormat.CBZ, BookFormat.CBR -> CbzContainer(actualPath, cleanTitle, comicSplit, comicDir, comicBoostProvider)
                 BookFormat.MOBI, BookFormat.AZW3 -> MobiContainer(actualPath, cleanTitle, enc)
                 BookFormat.MD -> TxtContainer(actualPath, true, enc, cleanTitle)
                 BookFormat.DOCX -> DocxContainer(actualPath, cleanTitle)

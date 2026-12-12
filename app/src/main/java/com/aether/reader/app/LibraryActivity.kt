@@ -164,7 +164,7 @@ class LibraryActivity : Activity() {
         }
         val appTitle = TextView(this).apply {
             val brand = "Aether SAGA"
-            val verText = "  Ver. 2.6"
+            val verText = "  Ver. 2.7"
             val subText = "\njourneys through endless stories"
             val ssb = android.text.SpannableStringBuilder(brand).apply {
                 setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, brand.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -2157,7 +2157,7 @@ class LibraryActivity : Activity() {
         }
         releaseCard.addView(guideBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         releaseCard.addView(makeDivider())
-        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.6", "📋 Release Notes • Ver. 2.6"), inkCol, btnBg, btnBorder) {
+        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.7", "📋 Release Notes • Ver. 2.7"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
             showReleaseNotesDialog(onBack = { settingsMenu() })
         }
@@ -2183,13 +2183,13 @@ class LibraryActivity : Activity() {
         scroll.addView(box)
 
         val verBadge = TextView(this).apply {
-            text = "Aether SAGA  Ver. 2.6"
+            text = "Aether SAGA  Ver. 2.7"
             setPtSize(10.5f)
             setTextColor(inkCol)
             typeface = Typeface.create("serif", Typeface.BOLD)
         }
         val releaseDate = TextView(this).apply {
-            text = L10n.t("정식 릴리즈 • 2026. 11. 13", "Official Release • Nov 13, 2026")
+            text = L10n.t("정식 릴리즈 • 2026. 12. 13", "Official Release • Dec 13, 2026")
             setPtSize(7.5f)
             setTextColor(mutedCol)
             setPadding(0, dp(1), 0, dp(8))
@@ -2226,6 +2226,14 @@ class LibraryActivity : Activity() {
         }
 
         if (L10n.isKorean) {
+            addSection("🚀 Ver. 2.7 프로 PDF/만화/EPUB 엔진, DOCX·ODT·HTML, StarDict 오프라인 사전 & WebDAV 하이라이트 병합", listOf(
+                "PDF 프로 레이아웃: 자동 여백 제거(AUTO_CROP), 상/하 2분할(HALF_SPLIT), 2단 논문 4분할(TWO_COLUMN), E-Ink 스캔 대비 강화 및 destClip 마스킹 지원",
+                "CBZ/PDF 만화 양면 자동 분할: BitmapRegionDecoder 영역 디코딩으로 RAM 50% 절감 및 RTL/LTR 방향 자동 정렬",
+                "EPUB 네이티브 표 렌더링(BookTableSpan) & 각주 원탭 인라인 팝업(FootnoteLinkSpan) 지원",
+                "무의존성 DOCX(Word), ODT(OpenDocument), HTML/HTM 문서 스트리밍 컨테이너 정식 지원",
+                "오프라인 StarDict 사전(.ifo/.idx/.dict/.dict.dz) 내장: 선택 바 [📖 사전] 원탭 조회 및 영문/한글 원형 자동 매칭",
+                "E-Ink 무드래그 문장 선택 바·다음 페이지 이어선택 및 WebDAV 원격 하이라이트 3-Way 자동 병합"
+            ))
             addSection("🚀 Ver. 2.6 e-ink AI 완전 비활성화, LCD/OLED 인앱 Gemini 원스톱 연동 & SNS 카드 발행", listOf(
                 "e-ink 단말기 AI 기능 완전 비활성화: e-ink 기기에서는 리소스 낭비와 불필요한 점멸을 방지하기 위해 Gemini AI 메뉴를 완전히 은닉하고 100% 클래식 고대비 타이포그래피 모드로 즉각 동작",
                 "LCD/OLED 인앱 Gemini 1.5 Flash REST API 직통 연동: 외부 브라우저나 외부 앱 이동 없이 앱 내부에서 직접 Gemini API와 통신하여 1:1 토론 및 심층 사유 제공",
@@ -2309,6 +2317,14 @@ class LibraryActivity : Activity() {
                 "WebDAV 원격 독서 위치 동기화 및 설정 JSON 백업/복원"
             ))
         } else {
+            addSection("🚀 Ver. 2.7 Pro PDF/Comic/EPUB Engine, DOCX/ODT/HTML, Offline StarDict & WebDAV 3-Way Highlight Merge", listOf(
+                "Pro PDF Layout Engine: Auto Margin Crop, Half-Page Split, 2-Column 4-Quadrant Slicing, and E-Ink Scan Contrast Boost with destClip masking.",
+                "CBZ/PDF Comic Spread Splitting: BitmapRegionDecoder half-page decoding cuts RAM by 50% with automatic RTL/LTR reading order.",
+                "EPUB Native Canvas Tables (BookTableSpan) & Single-Tap Inline Footnote Popups (FootnoteLinkSpan).",
+                "Zero-Dependency DOCX, ODT, and HTML/HTM Containers with auto charset detection and lazy chunking.",
+                "Offline StarDict Dictionary (.ifo/.idx/.dict/.dict.dz): Instant lookup from the E-Ink selection bar with stem/particle matching.",
+                "E-Ink Zero-Drag Selection Bar with Cross-Page Continuation & WebDAV 3-Way Highlight Merge."
+            ))
             addSection("🚀 Ver. 2.6 E-Ink AI Deactivation, In-App Gemini REST API & Instant SNS Card Dispatch", listOf(
                 "Complete AI Deactivation on E-Ink: Completely hides Gemini AI menus on e-ink devices to prevent battery/resource drain and flicker, instantly rendering pure classic high-contrast typography cards.",
                 "In-App Gemini 1.5 Flash REST API Integration: Direct in-app communication with Gemini API without opening external browsers or apps.",

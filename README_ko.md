@@ -1,6 +1,6 @@
 # Aether SAGA (에테르 사가) - journeys through endless stories
 
-> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.6` (2026. 11. 13 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
+> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.7` (2026. 12. 13 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
 > 🏷️ **키워드 / 검색 태그:** `ebook` • `e book` • `e-book` • `e-ink` • `reader` • `viewer` • `전자책` • `리더기` • `뷰어`  
 > **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED) 기기를 위한 초경량·고성능 전자책/만화 뷰어**  
 > *"Aether SAGA, journeys through endless stories"*
