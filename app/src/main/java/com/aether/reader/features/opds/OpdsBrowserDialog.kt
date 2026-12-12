@@ -203,10 +203,12 @@ object OpdsBrowserDialog {
         scope: CoroutineScope,
         onBookImported: () -> Unit
     ) {
+        var cancelled = false
         val loadingDlg = AlertDialog.Builder(activity)
             .setTitle("🌐 ${catalog.name}")
             .setMessage(L10n.t("카탈로그를 불러오는 중입니다...", "Loading OPDS feed..."))
             .setCancelable(true)
+            .setOnCancelListener { cancelled = true }
             .create()
         loadingDlg.showWithOptimalWidth(activity)
 
@@ -214,7 +216,7 @@ object OpdsBrowserDialog {
             val result = withContext(Dispatchers.IO) {
                 runCatching { OpdsCatalogClient.fetchFeed(url, catalog.username, catalog.password) }
             }
-            if (activity.isFinishing || activity.isDestroyed) return@launch
+            if (cancelled || activity.isFinishing || activity.isDestroyed) return@launch
             try { loadingDlg.dismiss() } catch (_: Throwable) {}
 
             val feed = result.getOrNull()

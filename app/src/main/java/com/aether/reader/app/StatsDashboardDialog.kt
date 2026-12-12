@@ -371,6 +371,10 @@ object StatsDashboardDialog {
 
             val curCal = Calendar.getInstance()
             val curYear = curCal.get(Calendar.YEAR)
+            val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(curCal.time)
+            val todayDbMin = cachedRecords.firstOrNull { it.date == todayStr }?.minutes ?: 0
+            val todayPrefMin = if (app.prefs.statsDate == todayStr) app.prefs.todayMinutes else 0
+            val effectiveTodayMin = maxOf(todayDbMin, todayPrefMin)
             val yearPrefix = "$curYear-"
             val yearCompletedCount = cachedCompletedBooks.count { it.completedDate.startsWith(yearPrefix) }
             goalCardSlot.removeAllViews()
@@ -378,7 +382,7 @@ object StatsDashboardDialog {
                 com.aether.reader.features.stats.ReadingGoalHelper.buildGoalCardView(
                     activity = activity,
                     app = app,
-                    todayMinutes = app.prefs.todayMinutes,
+                    todayMinutes = effectiveTodayMin,
                     yearCompletedBooks = yearCompletedCount,
                     isEink = isEink,
                     onGoalUpdated = { renderDashboard() }

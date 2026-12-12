@@ -111,7 +111,10 @@ object LibraryOrganizerDialog {
         val strokePx = ReaderTheme.einkStrokePx(activity, isLcd)
 
         val seriesList = SeriesGroupingHelper.groupBooks(allBooks)
-        val allTags = app.prefs.getAllUniqueTags()
+        val liveBookPaths = allBooks.map { it.path }.toSet()
+        val allTags = app.prefs.getAllUniqueTags().filter { tag ->
+            liveBookPaths.any { path -> app.prefs.getBookTags(path).contains(tag) }
+        }
         val activeTag = app.prefs.selectedTag
 
         val scroll = ScrollView(activity).apply {

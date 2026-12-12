@@ -1,7 +1,7 @@
 package com.aether.reader.features.opds
 
-import org.xmlpull.v1.XmlPullParser
-import org.xmlpull.v1.XmlPullParserFactory
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
 import java.io.BufferedInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -10,6 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
 import java.util.Base64
+import javax.xml.parsers.DocumentBuilderFactory
 
 data class OpdsCatalogBookmark(
     val name: String,
@@ -71,59 +72,83 @@ object OpdsFeedParser {
     }
 
     fun parse(xml: String, baseUrl: String): OpdsFeed {
-        val factory = XmlPullParserFactory.newInstance().apply { isNamespaceAware = true }
-        val parser = factory.newPullParser()
-        parser.setInput(StringReader(xml))
+        val dbf = DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+            try { setFeature("http://apache.org/xml/features/disallow-doctype-decl", true) } catch (_: Throwable) {}
+            try { setFeature("http://xml.org/sax/features/external-general-entities", false) } catch (_: Throwable) {}
+            try { setFeature("http://xml.org/sax/features/external-parameter-entities", false) } catch (_: Throwable) {}
+        }
+        val doc = dbf.newDocumentBuilder().parse(InputSource(StringReader(xml)))
+        val root = doc.documentElement
 
         var feedTitle = ""
         var nextHref: String? = null
         var searchHref: String? = null
         val entries = mutableListOf<OpdsEntry>()
 
-        var inEntry = false
-        var inAuthor = false
-        var entryTitle = ""
-        var entryAuthor = ""
-        var entrySummary = ""
-        var entryNavHref: String? = null
-        val entryAcq = mutableListOf<OpdsAcquisitionLink>()
-        val textBuf = StringBuilder()
+        fun directChildElements(parent: Element): List<Element> {
+            val out = mutableListOf<Element>()
+            val nodes = parent.childNodes
+            for (i in 0 until nodes.length) {
+                val n = nodes.item(i)
+                if (n is Element) out.add(n)
+            }
+            return out
+        }
 
-        var event = parser.eventType
-        while (event != XmlPullParser.END_DOCUMENT) {
-            when (event) {
-                XmlPullParser.START_TAG -> {
-                    textBuf.setLength(0)
-                    val tag = parser.name.lowercase()
-                    when (tag) {
-                        "entry" -> {
-                            inEntry = true
-                            inAuthor = false
-                            entryTitle = ""
-                            entryAuthor = ""
-                            entrySummary = ""
-                            entryNavHref = null
-                            entryAcq.clear()
+        fun cleanText(raw: String): String =
+            raw.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
+
+        for (child in directChildElements(root)) {
+            val tag = (child.localName ?: child.tagName).lowercase()
+            when (tag) {
+                "title" -> if (feedTitle.isEmpty()) feedTitle = cleanText(child.textContent.orEmpty())
+                "link" -> {
+                    val rel = child.getAttribute("rel").orEmpty().lowercase()
+                    val href = resolveUrl(baseUrl, child.getAttribute("href").orEmpty())
+                    val type = child.getAttribute("type").orEmpty().lowercase()
+                    if (href.isNotEmpty()) {
+                        when {
+                            rel == "next" -> nextHref = href
+                            rel == "search" && (type.contains("atom+xml") || type.contains("opensearch")) -> searchHref = href
                         }
-                        "author" -> if (inEntry) inAuthor = true
-                        "link" -> {
-                            val rel = parser.getAttributeValue(null, "rel").orEmpty().lowercase()
-                            val hrefRaw = parser.getAttributeValue(null, "href").orEmpty()
-                            val type = parser.getAttributeValue(null, "type").orEmpty().lowercase()
-                            val resolved = resolveUrl(baseUrl, hrefRaw)
-                            if (resolved.isNotEmpty()) {
-                                if (!inEntry) {
-                                    when {
-                                        rel == "next" -> nextHref = resolved
-                                        rel == "search" && (type.contains("atom+xml") || type.contains("opensearch")) -> searchHref = resolved
+                    }
+                }
+                "entry" -> {
+                    var entryTitle = ""
+                    val authors = mutableListOf<String>()
+                    var entrySummary = ""
+                    var entryNavHref: String? = null
+                    val entryAcq = mutableListOf<OpdsAcquisitionLink>()
+
+                    for (ec in directChildElements(child)) {
+                        val eTag = (ec.localName ?: ec.tagName).lowercase()
+                        when (eTag) {
+                            "title" -> if (entryTitle.isEmpty()) entryTitle = cleanText(ec.textContent.orEmpty())
+                            "author" -> {
+                                for (ac in directChildElements(ec)) {
+                                    if ((ac.localName ?: ac.tagName).lowercase() == "name") {
+                                        val nm = cleanText(ac.textContent.orEmpty())
+                                        if (nm.isNotEmpty()) authors.add(nm)
                                     }
-                                } else {
-                                    val isAcq = rel.contains("opds-spec.org/acquisition")
+                                }
+                            }
+                            "summary", "content" -> if (entrySummary.isEmpty()) {
+                                val cleaned = cleanText(ec.textContent.orEmpty())
+                                if (cleaned.isNotEmpty()) entrySummary = cleaned
+                            }
+                            "link" -> {
+                                val rel = ec.getAttribute("rel").orEmpty().lowercase()
+                                val resolved = resolveUrl(baseUrl, ec.getAttribute("href").orEmpty())
+                                val type = ec.getAttribute("type").orEmpty().lowercase()
+                                if (resolved.isNotEmpty()) {
+                                    val isPaidOrBorrow = rel.endsWith("/buy") || rel.endsWith("/borrow") || rel.endsWith("/subscribe")
+                                    val isAcq = rel.contains("opds-spec.org/acquisition") && !isPaidOrBorrow
                                     val isNav = rel == "subsection" ||
                                         rel == "http://opds-spec.org/sort/new" ||
                                         rel == "http://opds-spec.org/sort/popular" ||
                                         rel == "http://opds-spec.org/featured" ||
-                                        (type.contains("application/atom+xml") && !isAcq && rel != "self" && rel != "start")
+                                        (type.contains("application/atom+xml") && !isAcq && !isPaidOrBorrow && rel != "self" && rel != "start")
                                     if (isAcq) {
                                         val ext = inferExtension(type, resolved)
                                         if (ext != null) {
@@ -136,47 +161,20 @@ object OpdsFeedParser {
                             }
                         }
                     }
-                }
-                XmlPullParser.TEXT -> {
-                    textBuf.append(parser.text.orEmpty())
-                }
-                XmlPullParser.END_TAG -> {
-                    val tag = parser.name.lowercase()
-                    val text = textBuf.toString().trim()
-                    if (!inEntry) {
-                        if (tag == "title" && feedTitle.isEmpty()) {
-                            feedTitle = text
-                        }
-                    } else {
-                        when (tag) {
-                            "title" -> if (entryTitle.isEmpty()) entryTitle = text
-                            "name" -> if (inAuthor && text.isNotEmpty()) {
-                                entryAuthor = if (entryAuthor.isEmpty()) text else "$entryAuthor, $text"
-                            }
-                            "author" -> inAuthor = false
-                            "summary", "content" -> if (entrySummary.isEmpty() && text.isNotEmpty()) {
-                                entrySummary = text.replace(Regex("<[^>]+>"), " ").replace(Regex("\\s+"), " ").trim()
-                            }
-                            "entry" -> {
-                                inEntry = false
-                                if (entryTitle.isNotBlank() && (entryNavHref != null || entryAcq.isNotEmpty())) {
-                                    entries.add(
-                                        OpdsEntry(
-                                            title = entryTitle,
-                                            author = entryAuthor,
-                                            summary = entrySummary,
-                                            navHref = entryNavHref,
-                                            acquisitions = entryAcq.toList()
-                                        )
-                                    )
-                                }
-                            }
-                        }
+
+                    if (entryTitle.isNotBlank() && (entryNavHref != null || entryAcq.isNotEmpty())) {
+                        entries.add(
+                            OpdsEntry(
+                                title = entryTitle,
+                                author = authors.joinToString(", "),
+                                summary = entrySummary,
+                                navHref = entryNavHref,
+                                acquisitions = entryAcq
+                            )
+                        )
                     }
-                    textBuf.setLength(0)
                 }
             }
-            event = parser.next()
         }
 
         return OpdsFeed(
@@ -203,17 +201,20 @@ object OpdsCatalogClient {
         password: String,
         maxHops: Int = 5
     ): HttpURLConnection {
+        val originalHost = try { URL(urlStr).host.lowercase() } catch (_: Throwable) { "" }
         var current = urlStr
         var hops = 0
         while (hops <= maxHops) {
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
+            val targetUrl = URL(current)
+            val sameHost = originalHost.isNotEmpty() && targetUrl.host.lowercase() == originalHost
+            val conn = (targetUrl.openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = false
                 connectTimeout = CONNECT_TIMEOUT_MS
                 readTimeout = READ_TIMEOUT_MS
                 requestMethod = "GET"
                 setRequestProperty("User-Agent", "AetherSAGA/2.8 (Android; OPDS)")
                 setRequestProperty("Accept", "application/atom+xml, application/xml, */*")
-                if (username.isNotBlank()) {
+                if (username.isNotBlank() && sameHost) {
                     val token = Base64.getEncoder().encodeToString("$username:$password".toByteArray(Charsets.UTF_8))
                     setRequestProperty("Authorization", "Basic $token")
                 }
@@ -270,6 +271,11 @@ object OpdsCatalogClient {
         try {
             val code = conn.responseCode
             if (code !in 200..299) return false
+            val ct = conn.contentType.orEmpty().lowercase()
+            val ext = targetFile.extension.lowercase()
+            if (ct.startsWith("text/html") && ext != "html" && ext != "htm") {
+                return false
+            }
             targetFile.parentFile?.mkdirs()
             BufferedInputStream(conn.inputStream).use { input ->
                 FileOutputStream(tmpFile).use { out ->

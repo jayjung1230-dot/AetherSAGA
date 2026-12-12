@@ -504,11 +504,21 @@ class LibraryActivity : Activity() {
             setPadding(dp(12), dp(6), dp(12), dp(6))
         }
 
-        selectionBottomBar.addView(selectAllBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(moveShelfBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(tagBatchBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(emailBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(deleteBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f).apply { rightMargin = dp(4) })
+        val selectionActionsScroll = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+        }
+        val selectionActionsRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        selectionActionsRow.addView(selectAllBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        selectionActionsRow.addView(moveShelfBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        selectionActionsRow.addView(tagBatchBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        selectionActionsRow.addView(emailBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        selectionActionsRow.addView(deleteBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(4) })
+        selectionActionsScroll.addView(selectionActionsRow)
+
+        selectionBottomBar.addView(selectionActionsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
         selectionBottomBar.addView(cancelSelectionBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         root.addView(selectionBottomBar, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -589,7 +599,7 @@ class LibraryActivity : Activity() {
 
         // Update Continue Reading card
         val recent = allBooks.filter { it.lastRead > 0 }.maxByOrNull { it.lastRead }
-        if (recent != null && searchQuery.isBlank() && selShelf.isBlank()) {
+        if (recent != null && searchQuery.isBlank() && selShelf.isBlank() && activeTag.isBlank()) {
             continueCard.visibility = View.VISIBLE
             continueTitle.text = recent.title
             val pct = (recent.progress * 100).toInt().coerceIn(0, 100)

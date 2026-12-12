@@ -211,14 +211,27 @@ object MarkdownNoteExporter {
                     put(MediaStore.MediaColumns.DISPLAY_NAME, fileName)
                     put(MediaStore.MediaColumns.MIME_TYPE, format.mime)
                     put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOCUMENTS + "/AetherSAGA_Notes")
+                    put(MediaStore.MediaColumns.IS_PENDING, 1)
                 }
                 val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), cv)
                 if (uri != null) {
-                    ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(content.toByteArray(Charsets.UTF_8))
-                        out.flush()
+                    try {
+                        val outStream = ctx.contentResolver.openOutputStream(uri)
+                        if (outStream == null) {
+                            ctx.contentResolver.delete(uri, null, null)
+                        } else {
+                            outStream.use { out ->
+                                out.write(content.toByteArray(Charsets.UTF_8))
+                                out.flush()
+                            }
+                            cv.clear()
+                            cv.put(MediaStore.MediaColumns.IS_PENDING, 0)
+                            ctx.contentResolver.update(uri, cv, null, null)
+                            return "Documents/AetherSAGA_Notes/$fileName"
+                        }
+                    } catch (_: Throwable) {
+                        try { ctx.contentResolver.delete(uri, null, null) } catch (_: Throwable) {}
                     }
-                    return "Documents/AetherSAGA_Notes/$fileName"
                 }
             } catch (_: Throwable) {}
         }
@@ -299,11 +312,12 @@ object MarkdownNoteExporter {
             val strokePx = ReaderTheme.einkStrokePx(activity, isLcd)
 
             val byBook = allHl.groupBy { h ->
-                val matched = books.firstOrNull { it.path == h.bookPath || "file://${it.path}" == h.bookPath }
+                val normPath = h.bookPath.removePrefix("file://")
+                val matched = books.firstOrNull { it.path.removePrefix("file://") == normPath }
                 Triple(
                     matched?.title ?: h.bookTitle.ifBlank { L10n.t("제목 없음", "Untitled") },
                     matched?.author ?: h.bookAuthor,
-                    h.bookPath
+                    normPath
                 )
             }
 
