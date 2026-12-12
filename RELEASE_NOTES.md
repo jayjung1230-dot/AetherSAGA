@@ -1,5 +1,29 @@
 # Aether SAGA – Release Notes
 
+## [Ver. 2.8] - 2026-12-13
+*OPDS 1.2 Catalog Browser, Direct Obsidian/Notion Markdown & TXT Export, Auto Series Grouping & Batch Book Tags, Daily/Yearly Reading Goals & GitHub Actions CI*
+
+---
+
+### 🌟 Ver. 2.8 개요 (Overview)
+**Aether SAGA Ver. 2.8**은 기존 Ver. 2.7의 모든 코어 기능과 안정성을 100% 보존한 채, **독립 모듈형 사용자 경험 확장 4종**과 **지속적 통합(CI) 및 단위 테스트 안전망**을 추가한 릴리즈입니다.
+
+1. **OPDS 1.2 카탈로그 브라우저 (`features/opds/OpdsCatalogClient.kt`, `OpdsBrowserDialog.kt`)**:
+   - 외부 네트워크 라이브러리 없이 순수 `HttpURLConnection` + `XmlPullParser`로 Calibre-Web, Kavita, Komga, Standard Ebooks 등 OPDS 1.2 Atom 카탈로그 탐색.
+   - Basic Auth 인증, 리다이렉트 추적, 다음 페이지 탐색 및 원탭 다운로드 후 서재 자동 등록(표지·메타데이터 추출 포함).
+2. **하이라이트·메모 직접 내보내기 — Markdown(Obsidian/Notion) & TXT (`features/share/MarkdownNoteExporter.kt`)**:
+   - 기존 ZIP 이메일 전송을 건드리지 않고, Obsidian·Notion 호환 YAML Frontmatter가 포함된 `.md` 및 깔끔한 `.txt` 파일을 `Documents/AetherSAGA_Notes/`에 즉시 저장하거나 시스템 공유 시트로 Obsidian/Notion/Drive에 바로 전송.
+3. **서재 시리즈 자동 묶기 & 도서 태그 일괄 관리 (`features/library/LibraryOrganizer.kt`)**:
+   - `1권/2권`, `제3권`, `Vol. 2`, `#14`, `(05)` 등 다권본 시리즈를 자동 탐지·자연 정렬(연도 숫자 `1984`, `2001` 오인 방지)하여 시리즈별 진행률과 완독 권수를 한눈에 확인.
+   - 개별 도서 또는 다중 선택 모드에서 `#태그` 일괄 지정 및 태그별 서재 필터링 지원.
+4. **일일·연간 독서 목표 트래커 (`features/stats/ReadingGoalHelper.kt`, `StatsDashboardDialog.kt`)**:
+   - 독서 통계 대시보드에 일일 목표 독서 시간(분) 및 연간 완독 권수 목표 진행률 카드와 목표 설정 대화상자 추가.
+5. **개발 품질 자동화 (`.github/workflows/android-ci.yml`, `V27AndV28CoreTest.kt`)**:
+   - GitHub Actions Linux 러너 기반 자동 CI(`testDebugUnitTest`, `lintDebug`, R8 `assembleRelease`) 구축.
+   - DOCX/ODT/HTML 컨테이너, Markdown/TXT 내보내기, OPDS 1.2 파서, 시리즈 그룹핑, 독서 목표 연산 순수 JVM 단위 테스트 추가.
+
+---
+
 ## [Ver. 2.7] - 2026-12-13
 *Pro PDF Auto-Crop / 2-Column / Half-Split & E-Ink Contrast Boost, CBZ BitmapRegionDecoder Double-Page Spread Split, EPUB Native Tables & Single-Tap Footnotes, Zero-Dependency DOCX/ODT/HTML Containers, Offline StarDict Dictionary & WebDAV 3-Way Highlight Sync*
 

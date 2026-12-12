@@ -1,6 +1,6 @@
 # Aether SAGA – Architecture Overview
 
-> **Version:** `Ver. 2.7` (Official Release • 2026-12-13)  
+> **Version:** `Ver. 2.8` (Official Release • 2026-12-13)  
 > *"Aether SAGA, journeys through endless stories"*  
 > **Release Notes:** [RELEASE_NOTES.md](./RELEASE_NOTES.md)
 
@@ -22,9 +22,11 @@ app/            UI (Activities, Compose-free Views), ViewModels, DI wiring (manu
  └ features/      Modular Single-Responsibility Feature Packages:
     ├ dict/         StarDictEngine (Zero-dependency offline .ifo/.idx/.dict/.dict.dz RA engine)
     ├ gemini/       GeminiApiClient (Direct HTTPS REST), DiscussionCardSynthesizer (1080p SNS Card)
+    ├ library/      LibraryOrganizer (SeriesGroupingHelper, Book Tags & Batch Tagging Dialog)
     ├ memo/         CrossBookSerendipityEngine, EvolutionTimelineEngine, KnowledgeGraphEngine, AdvancedMemoShareDialogs
-    ├ stats/        StatsCardRenderer (Canvas Infographic Generator)
-    ├ share/        QuoteCardRenderer, HighlightsZipExporter, DirectEmailSender, AndroidShareHelper
+    ├ opds/         OpdsCatalogClient, OpdsFeedParser & OpdsBrowserDialog (Zero-dependency OPDS 1.2 Atom Client)
+    ├ stats/        StatsCardRenderer (Canvas Infographic), ReadingGoalHelper (Daily & Yearly Goals)
+    ├ share/        QuoteCardRenderer, HighlightsZipExporter, MarkdownNoteExporter (Obsidian/Notion), DirectEmailSender, AndroidShareHelper
     ├ sync/         WebDavSyncManager (Remote Whispersync, 3-Way Highlight Merge & Offline Queue)
     └ tts/          TtsEngineController (Streaming Multi-Speaker TTS)
 domain/         Pure Kotlin: UseCases, models, repository interfaces, DisplayStrategy contracts

@@ -1,6 +1,6 @@
 # Aether SAGA (에테르 사가) - 기능 명세 및 법적·마켓 컴플라이언스 분석서 (FUNCTION.md)
 
-> **앱 버전:** `Ver. 2.7` (공식 릴리즈) | **문서 버전:** v2.7  
+> **앱 버전:** `Ver. 2.8` (공식 릴리즈) | **문서 버전:** v2.8  
 > **기준 일자:** 2026년 12월 13일  
 > **대상 애플리케이션:** Aether SAGA (*journeys through endless stories*)  
 > **관련 문서:** [RELEASE_NOTES.md](./RELEASE_NOTES.md), [README.md](./README.md), [ARCHITECTURE.md](./ARCHITECTURE.md)  
@@ -8,7 +8,7 @@
 
 ---
 
-## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표 (Ver. 2.7)
+## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표 (Ver. 2.8)
 
 | 구분 항목 | 전자종이 단말기 (흑백 / 컬러 E-Ink) | 스마트폰 · 태블릿 · 폴더블 (LCD / OLED) |
 | :--- | :--- | :--- |
@@ -72,6 +72,10 @@
    - 3.40. 무의존성 오피스·웹 문서 지원 (`DOCX` / `ODT` / `HTML`)
    - 3.41. 오프라인 StarDict 사전 엔진 (`StarDictEngine`, `.ifo`/`.idx`/`.dict`/`.dict.dz`)
    - 3.42. E-Ink 무드래그 문장 선택 바·다음 페이지 이어선택 & WebDAV 하이라이트 3-Way 병합
+   - 3.43. OPDS 1.2 카탈로그 브라우저 (`OpdsCatalogClient`, `OpdsBrowserDialog`)
+   - 3.44. Obsidian·Notion 호환 Markdown / TXT 직접 내보내기 (`MarkdownNoteExporter`)
+   - 3.45. 서재 시리즈 자동 묶기 & 도서 `#태그` 일괄 관리 (`LibraryOrganizer`)
+   - 3.46. 일일·연간 독서 목표 트래커 (`ReadingGoalHelper`) & GitHub Actions CI 자동화
 4. [특허권(Patent) 침해 여부 분석](#4-특허권patent-침해-여부-분석)
 5. [상표권(Trademark) 및 부정경쟁방지법 검토](#5-상표권trademark-및-부정경쟁방지법-검토)
 6. [타사 앱 복제 논쟁(Copycat Dispute) 회피 근거](#6-타사-앱-복제-논쟁copycat-dispute-회피-근거)
@@ -811,6 +815,29 @@ Aether SAGA는 타사 리더 앱(타사 전자책 뷰어 앱)의 오픈소스 �
 - **기술적 세부사항:**
   - E-Ink 패널에서 드래그 없이 탭만으로 문장을 확장할 수 있는 `[◀ 앞문장]` / `[뒷문장 ▶]` / `[다음 페이지 이어선택 ⏭]` 선택 바 제공.
   - WebDAV 독서 위치 동기화 시 원격 하이라이트 중복 제거 3-Way 자동 병합 및 초기 풀 완료 전 덮어쓰기 방지 게이트 적용.
+
+### 3.43. OPDS 1.2 카탈로그 브라우저 (Ver. 2.8)
+- **구현 파일:** `features/opds/OpdsCatalogClient.kt`, `features/opds/OpdsBrowserDialog.kt`
+- **기술적 세부사항:**
+  - 외부 HTTP/XML 라이브러리 없이 순수 `HttpURLConnection` + `XmlPullParser`로 Calibre-Web, Kavita, Komga, Standard Ebooks 등 OPDS 1.2 Atom 피드 탐색.
+  - Basic Auth 인증, 리다이렉트 추적(최대 5홉), 다음 페이지 탐색 및 원탭 다운로드 후 서재 자동 등록(표지·메타데이터 추출) 지원.
+
+### 3.44. Obsidian·Notion 호환 Markdown / TXT 직접 내보내기 (Ver. 2.8)
+- **구현 파일:** `features/share/MarkdownNoteExporter.kt`
+- **기술적 세부사항:**
+  - 기존 ZIP 이메일 전송과 완전 분리된 독립 모듈로, YAML Frontmatter가 포함된 `.md` 및 일반 `.txt` 파일을 `Documents/AetherSAGA_Notes/`에 직접 저장하거나 Android 공유 시트로 Obsidian/Notion/Drive에 즉시 전달.
+
+### 3.45. 서재 시리즈 자동 묶기 & 도서 `#태그` 일괄 관리 (Ver. 2.8)
+- **구현 파일:** `features/library/LibraryOrganizer.kt`, `Prefs.kt`
+- **기술적 세부사항:**
+  - `1권/2권`, `Vol. 1/2`, `#14`, `(05)` 등 다권본 시리즈를 자동 탐지·자연 정렬하며 연도(`1900..2099`) 오인을 배제.
+  - 단건 도서 및 다중 선택 일괄 `#태그` 편집과 태그별 서재 필터링 제공.
+
+### 3.46. 일일·연간 독서 목표 트래커 & GitHub Actions CI 자동화 (Ver. 2.8)
+- **구현 파일:** `features/stats/ReadingGoalHelper.kt`, `.github/workflows/android-ci.yml`, `V27AndV28CoreTest.kt`
+- **기술적 세부사항:**
+  - 독서 통계 대시보드에 일일 목표 시간(분) 및 연간 완독 목표 권수 달성률 카드를 비침습적으로 추가.
+  - GitHub Actions Linux CI에서 매 푸시마다 JVM 단위 테스트(`testDebugUnitTest`), `lintDebug`, R8 `assembleRelease`를 자동 검증.
 
 ---
 

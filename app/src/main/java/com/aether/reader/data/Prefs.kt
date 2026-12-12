@@ -405,4 +405,124 @@ class Prefs(ctx: Context) {
         map.forEach { (k, v) -> obj.put(k, v) }
         sp.edit().putString("book_shelf_map_v1", obj.toString()).apply()
     }
+
+    // ── Ver. 2.8: Reading Goals (Daily Minutes & Yearly Completed Books) ──
+    var dailyGoalMinutes by int("dailyGoalMinutes_v28", 30)
+    var yearlyGoalBooks by int("yearlyGoalBooks_v28", 12)
+
+    // ── Ver. 2.8: Book Tags & Tag Filter ──
+    var selectedTag by str("selectedTag_v28", "")
+
+    @Volatile private var cachedBookTagsMap: java.util.concurrent.ConcurrentHashMap<String, List<String>>? = null
+
+    fun getAllBookTagsMap(): Map<String, List<String>> {
+        val cached = cachedBookTagsMap
+        if (cached != null) return cached
+        val map = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+        val json = sp.getString("book_tags_map_v1", "{}") ?: "{}"
+        try {
+            val obj = org.json.JSONObject(json)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val arr = obj.optJSONArray(k) ?: continue
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val t = arr.optString(i).trim()
+                    if (t.isNotEmpty() && !list.contains(t)) list.add(t)
+                }
+                if (list.isNotEmpty()) map[k] = list
+            }
+        } catch (_: Throwable) {}
+        cachedBookTagsMap = map
+        return map
+    }
+
+    fun getBookTags(bookPath: String): List<String> = getAllBookTagsMap()[bookPath] ?: emptyList()
+
+    fun getAllUniqueTags(): List<String> = getAllBookTagsMap().values.flatten().distinct().sorted()
+
+    private fun persistBookTagsMap(map: java.util.concurrent.ConcurrentHashMap<String, List<String>>) {
+        cachedBookTagsMap = map
+        val obj = org.json.JSONObject()
+        for ((k, tags) in map) {
+            if (tags.isEmpty()) continue
+            val arr = org.json.JSONArray()
+            tags.forEach { arr.put(it) }
+            obj.put(k, arr)
+        }
+        sp.edit().putString("book_tags_map_v1", obj.toString()).apply()
+    }
+
+    fun setBookTags(bookPath: String, tags: List<String>) {
+        val map = java.util.concurrent.ConcurrentHashMap(getAllBookTagsMap())
+        val cleaned = tags.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) map.remove(bookPath) else map[bookPath] = cleaned
+        persistBookTagsMap(map)
+    }
+
+    fun addTagsToBooks(bookPaths: Collection<String>, tagsToAdd: List<String>) {
+        val cleaned = tagsToAdd.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (cleaned.isEmpty()) return
+        val map = java.util.concurrent.ConcurrentHashMap(getAllBookTagsMap())
+        for (path in bookPaths) {
+            val merged = (map[path].orEmpty() + cleaned).distinct()
+            map[path] = merged
+        }
+        persistBookTagsMap(map)
+    }
+
+    // ── Ver. 2.8: OPDS 1.2 Catalog Bookmarks ──
+    fun getOpdsCatalogs(): List<com.aether.reader.features.opds.OpdsCatalogBookmark> {
+        val raw = sp.getString("opds_catalogs_v1", null)
+        if (raw.isNullOrBlank()) {
+            return listOf(
+                com.aether.reader.features.opds.OpdsCatalogBookmark(
+                    name = "Standard Ebooks (Public Classics)",
+                    url = "https://standardebooks.org/feeds/opds"
+                )
+            )
+        }
+        return try {
+            val arr = org.json.JSONArray(raw)
+            val list = mutableListOf<com.aether.reader.features.opds.OpdsCatalogBookmark>()
+            for (i in 0 until arr.length()) {
+                val o = arr.optJSONObject(i) ?: continue
+                val url = o.optString("url").trim()
+                if (url.isEmpty()) continue
+                list.add(
+                    com.aether.reader.features.opds.OpdsCatalogBookmark(
+                        name = o.optString("name", url),
+                        url = url,
+                        username = o.optString("user", ""),
+                        password = o.optString("pass", "")
+                    )
+                )
+            }
+            list
+        } catch (_: Throwable) { emptyList() }
+    }
+
+    private fun saveOpdsCatalogs(list: List<com.aether.reader.features.opds.OpdsCatalogBookmark>) {
+        val arr = org.json.JSONArray()
+        for (c in list) {
+            val o = org.json.JSONObject()
+            o.put("name", c.name)
+            o.put("url", c.url)
+            o.put("user", c.username)
+            o.put("pass", c.password)
+            arr.put(o)
+        }
+        sp.edit().putString("opds_catalogs_v1", arr.toString()).apply()
+    }
+
+    fun addOpdsCatalog(bookmark: com.aether.reader.features.opds.OpdsCatalogBookmark) {
+        val list = getOpdsCatalogs().filterNot { it.url.equals(bookmark.url, ignoreCase = true) } + bookmark
+        saveOpdsCatalogs(list)
+    }
+
+    fun removeOpdsCatalog(url: String) {
+        val list = getOpdsCatalogs().filterNot { it.url.equals(url, ignoreCase = true) }
+        saveOpdsCatalogs(list)
+    }
 }

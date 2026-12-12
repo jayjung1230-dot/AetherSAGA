@@ -323,6 +323,11 @@ object StatsDashboardDialog {
         }
         completedCard.addView(completedListContainer)
 
+        // Ver. 2.8 Additive Reading Goals Container (Daily & Yearly)
+        val goalCardSlot = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
         fun estimateBookPages(book: BookEntity): Pair<Int, Int> {
             pageEstimateCache[book.path]?.let { (_, cachedTotal) ->
                 val cur = if (book.progress >= 0.98f) cachedTotal
@@ -366,6 +371,19 @@ object StatsDashboardDialog {
 
             val curCal = Calendar.getInstance()
             val curYear = curCal.get(Calendar.YEAR)
+            val yearPrefix = "$curYear-"
+            val yearCompletedCount = cachedCompletedBooks.count { it.completedDate.startsWith(yearPrefix) }
+            goalCardSlot.removeAllViews()
+            goalCardSlot.addView(
+                com.aether.reader.features.stats.ReadingGoalHelper.buildGoalCardView(
+                    activity = activity,
+                    app = app,
+                    todayMinutes = app.prefs.todayMinutes,
+                    yearCompletedBooks = yearCompletedCount,
+                    isEink = isEink,
+                    onGoalUpdated = { renderDashboard() }
+                )
+            )
             val curMonth = curCal.get(Calendar.MONTH) + 1
             val curMonthName = java.text.DateFormatSymbols(Locale.US).months.getOrNull(curMonth - 1) ?: "$curMonth"
 
@@ -758,6 +776,8 @@ object StatsDashboardDialog {
         rootBox.addView(summaryCard)
         rootBox.addView(View(activity), LinearLayout.LayoutParams(1, dp(8f)))
         rootBox.addView(insightCard)
+        rootBox.addView(View(activity), LinearLayout.LayoutParams(1, dp(8f)))
+        rootBox.addView(goalCardSlot)
         rootBox.addView(View(activity), LinearLayout.LayoutParams(1, dp(8f)))
         rootBox.addView(completedCard)
 

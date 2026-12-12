@@ -47,6 +47,8 @@ class LibraryActivity : Activity() {
     private lateinit var filterBtn: Button
     private lateinit var sortBtn: Button
     private lateinit var searchBtn: Button
+    private lateinit var organizerBtn: Button
+    private lateinit var tagBatchBtn: Button
     private lateinit var strategy: DisplayStrategy
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
@@ -164,7 +166,7 @@ class LibraryActivity : Activity() {
         }
         val appTitle = TextView(this).apply {
             val brand = "Aether SAGA"
-            val verText = "  Ver. 2.7"
+            val verText = "  Ver. 2.8"
             val subText = "\njourneys through endless stories"
             val ssb = android.text.SpannableStringBuilder(brand).apply {
                 setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, brand.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -343,14 +345,41 @@ class LibraryActivity : Activity() {
         val shareNotesBtn = pillButton(L10n.t("📢 독서 기록 공유", "📢 Share Reading Notes"), inkCol, cardBgCol, borderCol) {
             showMainNotesShareDialog()
         }
+        organizerBtn = pillButton(L10n.t("🗂 시리즈/태그", "🗂 Series/Tags"), inkCol, cardBgCol, borderCol) {
+            val isLcd = (application as App).isLcdMode(if (::strategy.isInitialized) strategy else null)
+            com.aether.reader.features.library.LibraryOrganizerDialog.showOrganizerHub(
+                activity = this,
+                app = app,
+                allBooks = allBooks,
+                isDark = isDark,
+                isLcd = isLcd,
+                onOpenBook = { openBook(it) },
+                onTagFilterChanged = { updateList() }
+            )
+        }
+        val opdsBtn = pillButton(L10n.t("🌐 OPDS", "🌐 OPDS"), inkCol, cardBgCol, borderCol) {
+            val isLcd = (application as App).isLcdMode(if (::strategy.isInitialized) strategy else null)
+            com.aether.reader.features.opds.OpdsBrowserDialog.showCatalogList(
+                activity = this,
+                app = app,
+                isDark = isDark,
+                isLcd = isLcd,
+                scope = scope,
+                onBookImported = { updateList() }
+            )
+        }
 
         filterBar.addView(shelfBtn)
+        filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
+        filterBar.addView(organizerBtn)
         filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
         filterBar.addView(filterBtn)
         filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
         filterBar.addView(sortBtn)
         filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
         filterBar.addView(searchBtn)
+        filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
+        filterBar.addView(opdsBtn)
         filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
         filterBar.addView(highlightsBtn)
         filterBar.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
@@ -458,6 +487,17 @@ class LibraryActivity : Activity() {
 
         selectAllBtn = pillButton(L10n.t("전체 선택", "Select All"), inkCol, bgCol, borderCol) { toggleSelectAll() }
         moveShelfBtn = pillButton(L10n.t("📁 책장 이동 (0)", "📁 Move Shelf (0)"), inkCol, bgCol, borderCol) { moveSelectedBooksToShelf() }
+        tagBatchBtn = pillButton(L10n.t("🏷 태그 (0)", "🏷 Tag (0)"), inkCol, bgCol, borderCol) {
+            if (selectedPaths.isNotEmpty()) {
+                com.aether.reader.features.library.LibraryOrganizerDialog.showTagEditorDialog(
+                    activity = this,
+                    app = app,
+                    bookPaths = selectedPaths.toList(),
+                    isBatch = true,
+                    onUpdated = { updateList() }
+                )
+            }
+        }
         emailBtn = pillButton(L10n.t("✉ 메일 (0)", "✉ Email (0)"), Color.WHITE, ReaderTheme.ACCENT_PRIMARY_BLUE) { emailSelectedBooks() }
         deleteBtn = pillButton(L10n.t("🗑 삭제 (0)", "🗑 Delete (0)"), Color.WHITE, 0xFFC62828.toInt()) { deleteSelectedBooks() }
         val cancelSelectionBtn = pillButton("✕", inkCol, bgCol, borderCol) { exitSelectMode() }.apply {
@@ -465,9 +505,10 @@ class LibraryActivity : Activity() {
         }
 
         selectionBottomBar.addView(selectAllBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(moveShelfBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.25f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(emailBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(4) })
-        selectionBottomBar.addView(deleteBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(4) })
+        selectionBottomBar.addView(moveShelfBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.15f).apply { rightMargin = dp(4) })
+        selectionBottomBar.addView(tagBatchBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f).apply { rightMargin = dp(4) })
+        selectionBottomBar.addView(emailBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f).apply { rightMargin = dp(4) })
+        selectionBottomBar.addView(deleteBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.05f).apply { rightMargin = dp(4) })
         selectionBottomBar.addView(cancelSelectionBtn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
 
         root.addView(selectionBottomBar, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
@@ -541,6 +582,11 @@ class LibraryActivity : Activity() {
 
         searchBtn.text = if (searchQuery.isNotBlank()) "🔍 \"$searchQuery\" ✕" else L10n.t("🔍 검색", "🔍 Search")
 
+        val activeTag = p.selectedTag
+        if (::organizerBtn.isInitialized) {
+            organizerBtn.text = if (activeTag.isNotBlank()) "🏷 #$activeTag" else L10n.t("🗂 시리즈/태그", "🗂 Series/Tags")
+        }
+
         // Update Continue Reading card
         val recent = allBooks.filter { it.lastRead > 0 }.maxByOrNull { it.lastRead }
         if (recent != null && searchQuery.isBlank() && selShelf.isBlank()) {
@@ -572,7 +618,8 @@ class LibraryActivity : Activity() {
             val matchQuery = searchQuery.isBlank() ||
                 b.title.contains(searchQuery, ignoreCase = true) ||
                 b.author.contains(searchQuery, ignoreCase = true)
-            matchShelf && matchStatus && matchQuery
+            val matchTag = activeTag.isBlank() || p.getBookTags(b.path).contains(activeTag)
+            matchShelf && matchStatus && matchQuery && matchTag
         }
 
         updateListJob?.cancel()
@@ -895,6 +942,7 @@ class LibraryActivity : Activity() {
 
         val optOpen = L10n.t("도서 열기 (진행률 $pct%)", "Open Book ($pct%)")
         val optShelf = L10n.t("📁 책장 이동 / 변경 (현재: $shelfDesc)", "📁 Move / Change Shelf (Current: $shelfDesc)")
+        val optTags = L10n.t("🏷 도서 태그 편집", "🏷 Edit Book Tags")
         val optEmail = L10n.t("✉ 이메일로 도서 파일 전송", "✉ Send Book File via Email")
         val optZip = L10n.t("📦 하이라이트 압축파일(ZIP) 이메일 전송", "📦 Export Highlights (ZIP) via Email")
         val optShare = L10n.t("📢 독서 기록 공유 (카드 · 이메일)", "📢 Share Reading Notes (Card · Email)")
@@ -904,13 +952,20 @@ class LibraryActivity : Activity() {
         val optDelete = L10n.t("책장에서 제거", "Remove from Library")
         val optCancel = L10n.t("취소", "Cancel")
 
-        val menuOptions = mutableListOf(optOpen, optShelf, optEmail, optZip, optShare, optMulti, optComplete, optReset, optDelete, optCancel)
+        val menuOptions = mutableListOf(optOpen, optShelf, optTags, optEmail, optZip, optShare, optMulti, optComplete, optReset, optDelete, optCancel)
 
         listDialog(b.title, menuOptions) { i ->
             val opt = menuOptions[i]
             when (opt) {
                 optOpen -> openBook(b)
                 optShelf -> showMoveSingleBookShelfDialog(b)
+                optTags -> com.aether.reader.features.library.LibraryOrganizerDialog.showTagEditorDialog(
+                    activity = this,
+                    app = app,
+                    bookPaths = listOf(b.path),
+                    isBatch = false,
+                    onUpdated = { updateList() }
+                )
                 optEmail -> showEmailBookDialog(listOf(b))
                 optZip -> {
                     scope.launch {
@@ -1241,6 +1296,10 @@ class LibraryActivity : Activity() {
         val allCount = items.size
         selectAllBtn.text = if (count == allCount && allCount > 0) L10n.t("전체 해제", "Deselect All") else L10n.t("전체 선택", "Select All")
         moveShelfBtn.text = L10n.t("📁 이동 ($count)", "📁 Move ($count)")
+        if (::tagBatchBtn.isInitialized) {
+            tagBatchBtn.text = L10n.t("🏷 태그 ($count)", "🏷 Tag ($count)")
+            tagBatchBtn.alpha = if (count > 0) 1.0f else 0.5f
+        }
         emailBtn.text = L10n.t("✉ 메일 ($count)", "✉ Email ($count)")
         deleteBtn.text = L10n.t("🗑 삭제 ($count)", "🗑 Delete ($count)")
         moveShelfBtn.alpha = if (count > 0) 1.0f else 0.5f
@@ -2179,7 +2238,7 @@ class LibraryActivity : Activity() {
         }
         releaseCard.addView(guideBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         releaseCard.addView(makeDivider())
-        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.7", "📋 Release Notes • Ver. 2.7"), inkCol, btnBg, btnBorder) {
+        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.8", "📋 Release Notes • Ver. 2.8"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
             showReleaseNotesDialog(onBack = { settingsMenu() })
         }
@@ -2205,7 +2264,7 @@ class LibraryActivity : Activity() {
         scroll.addView(box)
 
         val verBadge = TextView(this).apply {
-            text = "Aether SAGA  Ver. 2.7"
+            text = "Aether SAGA  Ver. 2.8"
             setPtSize(10.5f)
             setTextColor(inkCol)
             typeface = Typeface.create("serif", Typeface.BOLD)
@@ -2248,6 +2307,13 @@ class LibraryActivity : Activity() {
         }
 
         if (L10n.isKorean) {
+            addSection("🚀 Ver. 2.8 OPDS 카탈로그, Markdown/TXT 직접 내보내기, 시리즈·태그 정리 & 독서 목표 트래커", listOf(
+                "OPDS 1.2 카탈로그 브라우저: Calibre-Web·Kavita·Komga·Standard Ebooks 등 외부 전자책 서버 탐색 및 원탭 다운로드·서재 자동 등록",
+                "하이라이트·메모 직접 내보내기: Obsidian·Notion 호환 YAML Frontmatter가 포함된 .md 및 일반 .txt 로컬 저장(Documents/AetherSAGA_Notes) & 시스템 앱 직접 공유",
+                "서재 시리즈 자동 묶기 & 태그 관리: 2권 이상 시리즈 자동 그룹화·권수순 정렬, 도서별/일괄 #태그 지정 및 태그 필터링",
+                "일일·연간 독서 목표 트래커: 독서 통계 대시보드에 일일 목표 시간(분) 및 연간 완독 권수 목표 진행률 카드 추가",
+                "개발 품질 자동화: GitHub Actions CI(단위 테스트 + Lint + R8 릴리즈 빌드) 및 v2.7~v2.8 핵심 엔진 단위 테스트 추가"
+            ))
             addSection("🚀 Ver. 2.7 프로 PDF/만화/EPUB 엔진, DOCX·ODT·HTML, StarDict 오프라인 사전 & WebDAV 하이라이트 병합", listOf(
                 "PDF 프로 레이아웃: 자동 여백 제거(AUTO_CROP), 상/하 2분할(HALF_SPLIT), 2단 논문 4분할(TWO_COLUMN), E-Ink 스캔 대비 강화 및 destClip 마스킹 지원",
                 "CBZ/PDF 만화 양면 자동 분할: BitmapRegionDecoder 영역 디코딩으로 RAM 50% 절감 및 RTL/LTR 방향 자동 정렬",
@@ -2339,6 +2405,13 @@ class LibraryActivity : Activity() {
                 "WebDAV 원격 독서 위치 동기화 및 설정 JSON 백업/복원"
             ))
         } else {
+            addSection("🚀 Ver. 2.8 OPDS 1.2 Catalog Browser, Direct Markdown/TXT Export, Series/Tag Organizer & Reading Goals", listOf(
+                "OPDS 1.2 Catalog Browser: Browse and download books directly from Calibre-Web, Kavita, Komga, and Standard Ebooks with automatic library registration.",
+                "Direct Markdown & TXT Export: Save Obsidian/Notion-ready .md (YAML frontmatter) or .txt notes locally to Documents/AetherSAGA_Notes or share directly to apps.",
+                "Library Series Grouping & Tag Management: Auto-detect multi-volume series in natural order, assign single or batch #tags, and filter the shelf by tag.",
+                "Daily & Yearly Reading Goals: Track daily reading minutes and yearly completed book targets directly inside the Reading Stats Dashboard.",
+                "CI & Unit Test Coverage: Added GitHub Actions CI workflow (JVM unit tests, Lint, R8 release build) and expanded core engine unit tests."
+            ))
             addSection("🚀 Ver. 2.7 Pro PDF/Comic/EPUB Engine, DOCX/ODT/HTML, Offline StarDict & WebDAV 3-Way Highlight Merge", listOf(
                 "Pro PDF Layout Engine: Auto Margin Crop, Half-Page Split, 2-Column 4-Quadrant Slicing, and E-Ink Scan Contrast Boost with destClip masking.",
                 "CBZ/PDF Comic Spread Splitting: BitmapRegionDecoder half-page decoding cuts RAM by 50% with automatic RTL/LTR reading order.",
@@ -2991,6 +3064,28 @@ class LibraryActivity : Activity() {
                         rightMargin = dp(8)
                     })
                 }
+
+                // Ver. 2.8 Direct Markdown (Obsidian/Notion) & TXT Export button
+                val directMdBtn = pillButton(
+                    L10n.t("📝 Markdown (Obsidian/Notion) · TXT 직접 내보내기", "📝 Direct Markdown (Obsidian/Notion) / TXT Export"),
+                    if (isDark) Color.BLACK else Color.WHITE,
+                    if (isDark) Color.WHITE else ReaderTheme.ACCENT_CHARCOAL
+                ) {
+                    dlg.dismiss()
+                    com.aether.reader.features.share.MarkdownNoteExporter.showDirectExportDialog(
+                        activity = this@LibraryActivity,
+                        app = app,
+                        books = allBooks,
+                        isDark = isDark,
+                        isLcd = isLcd,
+                        scope = scope,
+                        onBack = { showMainNotesShareDialog() }
+                    )
+                }
+                contentCol.addView(directMdBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+                    bottomMargin = dp(10)
+                    rightMargin = dp(8)
+                })
 
                 // Add active / in-progress / completed / noted books
                 for (b in activeBooks) {

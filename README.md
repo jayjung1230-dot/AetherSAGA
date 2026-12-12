@@ -5,28 +5,28 @@
 </p>
 
 <p align="center">
-  <strong>Ultra-lightweight (~2.2 MB), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML) &amp; comic reader engineered for E-Ink devices and Android — with PDF auto-crop/2-column slicing, CBZ spread split, EPUB tables/footnotes, offline StarDict dictionary &amp; WebDAV sync.</strong><br>
+  <strong>Ultra-lightweight (~2.5 MB), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML) &amp; comic reader engineered for E-Ink devices and Android — with OPDS 1.2 catalog browser, Obsidian/Notion Markdown export, series/tag organizer, reading goals, PDF auto-crop/2-column slicing, CBZ spread split, EPUB tables/footnotes, offline StarDict dictionary &amp; WebDAV sync.</strong><br>
   <em>"Aether SAGA, journeys through endless stories"</em>
 </p>
 
 <p align="center">
   <a href="./README_ko.md">🇰🇷 한국어 설명서 (Korean)</a> •
-  <a href="./RELEASE_NOTES.md">Release Notes (v2.7)</a> •
+  <a href="./RELEASE_NOTES.md">Release Notes (v2.8)</a> •
   <a href="./ARCHITECTURE.md">Architecture Spec</a> •
   <a href="./FUNCTION.md">Functional Spec</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.7-blue.svg" alt="Version 2.7" />
+  <img src="https://img.shields.io/badge/version-2.8-blue.svg" alt="Version 2.8" />
   <img src="https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026%2B)-green.svg" alt="Platform" />
-  <img src="https://img.shields.io/badge/APK%20Size-~2.2%20MB%20(with%2021--Diagram%20Guide)-success.svg" alt="APK Size" />
+  <img src="https://img.shields.io/badge/APK%20Size-~2.5%20MB%20(with%2024--Diagram%20Guide)-success.svg" alt="APK Size" />
   <img src="https://img.shields.io/badge/Dependencies-Zero%20Heavy%20Libs-orange.svg" alt="Dependencies" />
   <img src="https://img.shields.io/badge/license-Apache%202.0-lightgrey.svg" alt="License" />
 </p>
 
 <p align="center">
   🏷️ <strong>Topics & Keywords:</strong>
-  <code>ebook</code> • <code>e-book</code> • <code>e-ink</code> • <code>reader</code> • <code>viewer</code> • <code>epub</code> • <code>pdf</code> • <code>cbz</code> • <code>docx</code> • <code>stardict</code> • <code>webdav</code> • <code>foldable</code>
+  <code>ebook</code> • <code>e-book</code> • <code>e-ink</code> • <code>reader</code> • <code>viewer</code> • <code>epub</code> • <code>pdf</code> • <code>cbz</code> • <code>docx</code> • <code>opds</code> • <code>obsidian</code> • <code>stardict</code> • <code>webdav</code> • <code>foldable</code>
 </p>
 
 ---
@@ -65,6 +65,13 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
 ---
 
 ## 🌟 Highlighted Special Features
+
+### 🌐 0-0. OPDS 1.2 Catalog Browser, Direct Obsidian/Notion Markdown Export, Series/Tags & Reading Goals (Ver. 2.8)
+* **OPDS 1.2 Catalog Browser (`features/opds/`)**: Zero-dependency `HttpURLConnection` + `XmlPullParser` Atom client for Calibre-Web, Kavita, Komga, and Standard Ebooks (supports Basic Auth, pagination, and 1-tap download with automatic metadata/cover registration).
+* **Direct Markdown (Obsidian/Notion) & Plain Text Export (`features/share/MarkdownNoteExporter.kt`)**: Exports highlights & memos directly to `.md` (with YAML frontmatter) or `.txt`, saving locally to `Documents/AetherSAGA_Notes/` or sharing straight to Obsidian, Notion, and Drive via Android share sheet.
+* **Auto Series Grouping & Batch Book Tags (`features/library/LibraryOrganizer.kt`)**: Automatically groups multi-volume series in natural order (e.g., `1권/2권`, `Vol. 1/Vol. 2`) while excluding years (`1984`, `2001`), plus single/batch `#tag` assignment and instant shelf filtering.
+* **Daily & Yearly Reading Goals (`features/stats/ReadingGoalHelper.kt`)**: Tracks daily reading minutes and yearly completed book targets with E-Ink/LCD progress bars inside the Reading Stats Dashboard.
+* **Automated CI & Expanded Unit Tests (`.github/workflows/android-ci.yml`, `V27AndV28CoreTest.kt`)**: GitHub Actions CI runs JVM unit tests, Android Lint, and R8 release verification on every push.
 
 ### 📑 0-A. Pro PDF, Comic Spread, EPUB Table/Footnote, Office Formats & Offline StarDict Engine (Ver. 2.7)
 * **PDF Pro Layout & E-Ink Scan Booster (`PdfAndCbzContainers.kt`)**:

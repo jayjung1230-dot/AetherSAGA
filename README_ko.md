@@ -1,8 +1,8 @@
 # Aether SAGA (에테르 사가) - journeys through endless stories
 
-> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.7` (2026. 12. 13 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
-> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `docx` • `stardict` • `전자책` • `리더기` • `뷰어`  
-> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~2.2MB) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
+> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.8` (2026. 12. 13 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
+> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `docx` • `opds` • `obsidian` • `stardict` • `전자책` • `리더기` • `뷰어`  
+> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~2.5MB) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
 > *"Aether SAGA, journeys through endless stories"*
 
 **Aether SAGA**는 전자종이(흑백/컬러 E-Ink) 리더기와 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED) 환경 모두에서 **극도의 반응 속도, 2GB RAM 메모리 효율성, 최적의 배터리 수명, 방해 없는 독서 공간**을 제공하기 위해 설계된 네이티브 안드로이드 전자책 리더입니다.
@@ -54,7 +54,11 @@ Aether SAGA는 기기의 디스플레이 패널(반사형 전자잉크 vs 발광
    - **클램셸 메인 (`2640×1080`, `22:9`) & 커버 디스플레이 (`748×720` / `512×260`)**: 초장축 메인 화면 및 3.4인치 소형 정방형 커버 디스플레이에서도 글자 잘림 없는 맞춤형 여백 스케일링 제공
    - **폴딩↔언폴딩 무중단 이어읽기**: 책을 읽다 기기를 접거나 펼쳐도 읽던 글자 오프셋(`currentRawOffset`)을 100% 유지한 채 본문, EPUB 고해상도 이미지, 만화(CBZ/ZIP) 뷰포트를 즉시 재조판
 
-4. **다양한 도서·문서·만화 포맷 및 프로급 PDF/EPUB/만화 엔진 (Ver. 2.7)**
+4. **다양한 도서·문서·만화 포맷, 프로급 PDF/EPUB/만화 엔진 & OPDS/시리즈/Markdown 확장 (Ver. 2.7 ~ 2.8)**
+   - **OPDS 1.2 카탈로그 브라우저 (`features/opds/`)**: Calibre-Web·Kavita·Komga·Standard Ebooks 등 개인/공개 전자책 서버를 앱 내에서 탐색하고 원탭 다운로드 및 메타데이터·표지 자동 등록
+   - **Obsidian·Notion 호환 Markdown / TXT 직접 내보내기 (`MarkdownNoteExporter`)**: YAML Frontmatter가 포함된 `.md` 또는 `.txt` 문서를 `Documents/AetherSAGA_Notes/`로 즉시 저장하거나 Obsidian/Notion 앱으로 바로 공유
+   - **서재 시리즈 자동 묶기 & 도서 태그 (`LibraryOrganizer`)**: 2권 이상 시리즈(`1권/2권`, `Vol. 1/2` 등) 자동 그룹화·자연 정렬, 단건/다중 선택 일괄 `#태그` 지정 및 태그 필터링
+   - **일일·연간 독서 목표 트래커 (`ReadingGoalHelper`)**: 독서 통계 대시보드에서 일일 목표 독서 시간(분)과 연간 완독 권수 목표를 설정하고 달성률을 시각적으로 추적
    - **텍스트/오피스/웹 문서**: EPUB, TXT, PDF, MOBI, AZW3, Markdown(MD), **DOCX(Word), ODT(OpenDocument), HTML/HTM** (무의존성 스트리밍 파서)
    - **PDF 프로 레이아웃 & E-Ink 스캔 대비 강화**: **자동 여백 제거(`AUTO_CROP`)**, **상/하 2분할(`HALF_SPLIT`)**, **2단 논문 4분할(`TWO_COLUMN`)**, `destClip` 마스킹 및 E-Ink 스캔본 글자 진하게(`ColorMatrix`) 지원
    - **EPUB 네이티브 표(`BookTableSpan`) & 각주 원탭 팝업(`FootnoteLinkSpan`)**: HTML `<table>`을 비례 열 너비와 자동 청킹으로 Canvas 직접 렌더링하며, 본문 `[1]` 각주 링크 원탭 시 즉시 인라인 팝업 표출

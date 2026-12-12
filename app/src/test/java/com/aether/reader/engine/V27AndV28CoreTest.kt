@@ -1,0 +1,223 @@
+package com.aether.reader.engine
+
+import com.aether.reader.data.BookEntity
+import com.aether.reader.data.HighlightEntity
+import com.aether.reader.features.library.SeriesGroupingHelper
+import com.aether.reader.features.opds.OpdsFeedParser
+import com.aether.reader.features.share.MarkdownNoteExporter
+import com.aether.reader.features.stats.ReadingGoalHelper
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.FileOutputStream
+import java.nio.charset.Charset
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+/**
+ * Pure-JVM unit tests covering Ver. 2.7 & Ver. 2.8 core engines and features
+ * (DOCX/ODT/HTML containers, EPUB table/footnote extraction, Markdown/TXT export,
+ * OPDS 1.2 Atom parsing, Series grouping, and Reading Goal evaluation).
+ */
+class V27AndV28CoreTest {
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    @Test
+    fun testDocxContainerStreamingAndTableFormatting() {
+        val docxFile = tempFolder.newFile("sample.docx")
+        ZipOutputStream(FileOutputStream(docxFile)).use { zos ->
+            zos.putNextEntry(ZipEntry("word/document.xml"))
+            zos.write(
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+                  <w:body>
+                    <w:p><w:r><w:t>Hello Aether SAGA DOCX</w:t></w:r></w:p>
+                    <w:tbl>
+                      <w:tr>
+                        <w:tc><w:p><w:r><w:t>Col1</w:t></w:r></w:p></w:tc>
+                        <w:tc><w:p><w:r><w:t>Col2</w:t></w:r></w:p></w:tc>
+                      </w:tr>
+                    </w:tbl>
+                  </w:body>
+                </w:document>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zos.closeEntry()
+        }
+
+        assertEquals(BookFormat.DOCX, Containers.sniffFileFormat(docxFile))
+        DocxContainer(docxFile.absolutePath).use { c ->
+            val text = c.chapterText(0)
+            assertTrue(text.contains("Hello Aether SAGA DOCX"))
+            assertTrue(text.contains("Col1") && text.contains("Col2"))
+        }
+    }
+
+    @Test
+    fun testOdtContainerNestedParagraphs() {
+        val odtFile = tempFolder.newFile("sample.odt")
+        ZipOutputStream(FileOutputStream(odtFile)).use { zos ->
+            zos.putNextEntry(ZipEntry("mimetype"))
+            zos.write("application/vnd.oasis.opendocument.text".toByteArray(Charsets.US_ASCII))
+            zos.closeEntry()
+            zos.putNextEntry(ZipEntry("content.xml"))
+            zos.write(
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+                  xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+                  <office:body><office:text>
+                    <text:h>Chapter One</text:h>
+                    <text:p>First paragraph in ODT document.</text:p>
+                  </office:text></office:body>
+                </office:document-content>
+                """.trimIndent().toByteArray(Charsets.UTF_8)
+            )
+            zos.closeEntry()
+        }
+
+        assertEquals(BookFormat.ODT, Containers.sniffFileFormat(odtFile))
+        OdtContainer(odtFile.absolutePath).use { c ->
+            val text = c.chapterText(0)
+            assertTrue(text.contains("Chapter One"))
+            assertTrue(text.contains("First paragraph in ODT document."))
+        }
+    }
+
+    @Test
+    fun testHtmlContainerCharsetAutoDetection() {
+        val htmlFile = tempFolder.newFile("legacy_kr.html")
+        val cp949 = Charset.forName("x-windows-949")
+        val html = "<html><head><meta charset=\"euc-kr\"><title>한글 HTML</title></head><body><p>테스트 본문입니다.</p></body></html>"
+        htmlFile.writeBytes(html.toByteArray(cp949))
+
+        HtmlContainer(htmlFile.absolutePath).use { c ->
+            assertEquals("한글 HTML", c.title)
+            assertTrue(c.chapterText(0).contains("테스트 본문입니다."))
+        }
+    }
+
+    @Test
+    fun testMarkdownAndPlainTextDirectExport() {
+        val sample = listOf(
+            HighlightEntity(
+                id = 1L,
+                bookPath = "/books/dune.epub",
+                kind = 0,
+                chapter = 0,
+                startChar = 10L,
+                endChar = 55L,
+                quote = "Fear is the mind-killer.",
+                note = "Classic Bene Gesserit litany.",
+                style = 0,
+                colorTag = 0,
+                progress = 0.12f,
+                chapterTitle = "Chapter 1",
+                createdAt = 1700000000000L,
+                bookTitle = "Dune",
+                bookAuthor = "Frank Herbert"
+            )
+        )
+
+        val md = MarkdownNoteExporter.buildMarkdown(sample, exportedAtMs = 1700000000000L)
+        assertTrue("Must contain YAML frontmatter", md.startsWith("---\n"))
+        assertTrue(md.contains("title: \"Dune\""))
+        assertTrue(md.contains("author: \"Frank Herbert\""))
+        assertTrue(md.contains("> Fear is the mind-killer."))
+        assertTrue(md.contains("**Note:** Classic Bene Gesserit litany."))
+
+        val txt = MarkdownNoteExporter.buildPlainText(sample, exportedAtMs = 1700000000000L)
+        assertTrue(txt.contains("[BOOK] Dune (Frank Herbert)"))
+        assertTrue(txt.contains("\"Fear is the mind-killer.\""))
+        assertTrue(txt.contains("Note: Classic Bene Gesserit litany."))
+    }
+
+    @Test
+    fun testOpdsFeedParserAtomNavigationAndAcquisition() {
+        val atomXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <feed xmlns="http://www.w3.org/2005/Atom">
+              <title>My Calibre Library</title>
+              <link rel="next" href="/opds?page=2" type="application/atom+xml"/>
+              <entry>
+                <title>Recent Books</title>
+                <link rel="subsection" href="/opds/recent" type="application/atom+xml;profile=opds-catalog"/>
+              </entry>
+              <entry>
+                <title>The Little Prince</title>
+                <author><name>Antoine de Saint-Exupery</name></author>
+                <summary>A classic tale of friendship.</summary>
+                <link rel="http://opds-spec.org/acquisition" href="/download/123.epub" type="application/epub+zip"/>
+                <link rel="http://opds-spec.org/acquisition/open-access" href="/download/123.pdf" type="application/pdf"/>
+              </entry>
+            </feed>
+        """.trimIndent()
+
+        val feed = OpdsFeedParser.parse(atomXml, "https://books.example.com/opds")
+        assertEquals("My Calibre Library", feed.title)
+        assertEquals("https://books.example.com/opds?page=2", feed.nextHref)
+        assertEquals(2, feed.entries.size)
+
+        val nav = feed.entries[0]
+        assertEquals("Recent Books", nav.title)
+        assertEquals("https://books.example.com/opds/recent", nav.navHref)
+        assertTrue(nav.acquisitions.isEmpty())
+
+        val book = feed.entries[1]
+        assertEquals("The Little Prince", book.title)
+        assertEquals("Antoine de Saint-Exupery", book.author)
+        assertEquals(2, book.acquisitions.size)
+        assertEquals("epub", book.acquisitions[0].formatExt)
+        assertEquals("https://books.example.com/download/123.epub", book.acquisitions[0].href)
+        assertEquals("pdf", book.acquisitions[1].formatExt)
+    }
+
+    @Test
+    fun testSeriesGroupingAndYearExclusion() {
+        val books = listOf(
+            BookEntity("/b/op10.cbz", "원피스 10권", "오다", "CBZ", 100L, 1L, progress = 0.0f),
+            BookEntity("/b/op2.cbz", "원피스 2권", "오다", "CBZ", 100L, 2L, progress = 1.0f),
+            BookEntity("/b/op1.cbz", "원피스 1권", "오다", "CBZ", 100L, 3L, progress = 1.0f),
+            BookEntity("/b/dune1.epub", "Dune Vol. 1", "Herbert", "EPUB", 100L, 4L, progress = 0.5f),
+            BookEntity("/b/dune2.epub", "Dune Vol. 2", "Herbert", "EPUB", 100L, 5L, progress = 0.0f),
+            BookEntity("/b/year.epub", "Space Odyssey 2001", "Clarke", "EPUB", 100L, 6L),
+            BookEntity("/b/single.epub", "Standalone Novel", "Author", "EPUB", 100L, 7L)
+        )
+
+        assertNull("Years like 2001 should not be mistaken for volume numbers", SeriesGroupingHelper.extractSeries("Space Odyssey 2001"))
+
+        val groups = SeriesGroupingHelper.groupBooks(books)
+        assertEquals(2, groups.size)
+
+        val dune = groups.first { it.seriesName == "Dune" }
+        assertEquals(2, dune.volumes.size)
+        assertEquals(1.0, dune.volumes[0].first, 0.001)
+        assertEquals(2.0, dune.volumes[1].first, 0.001)
+
+        val onePiece = groups.first { it.seriesName == "원피스" }
+        assertEquals(3, onePiece.volumes.size)
+        assertEquals(listOf(1.0, 2.0, 10.0), onePiece.volumes.map { it.first })
+        assertEquals(2, onePiece.completedCount)
+    }
+
+    @Test
+    fun testReadingGoalEvaluation() {
+        val partial = ReadingGoalHelper.evaluateGoal(current = 15, target = 30)
+        assertEquals(50, partial.percent)
+        assertEquals(15, partial.remaining)
+        assertFalse(partial.achieved)
+
+        val done = ReadingGoalHelper.evaluateGoal(current = 45, target = 30)
+        assertEquals(100, done.percent)
+        assertEquals(0, done.remaining)
+        assertTrue(done.achieved)
+
+        val off = ReadingGoalHelper.evaluateGoal(current = 20, target = 0)
+        assertEquals(0, off.percent)
+        assertFalse(off.achieved)
+    }
+}
