@@ -2184,13 +2184,13 @@ class LibraryActivity : Activity() {
             box.addView(geminiCard)
         }
 
-        // 3. 백업 및 서재 관리 카드
-        box.addView(secHeader(L10n.t("☁ 구글 드라이브 독서 정보 공유 · 자동 저장", "☁ Google Drive Reading Sync & Auto-Save")))
+        // 3. 통합 백업 및 클라우드 동기화 카드 (구글 드라이브 + 기기 Documents 단일 통합)
+        box.addView(secHeader(L10n.t("☁ 백업 및 클라우드 동기화 (구글 드라이브 · 기기 저장)", "☁ Backup & Cloud Sync (Google Drive · Device)")))
         val gdriveCard = makeCard()
         val gdriveLinked = p.gdriveSyncUri.isNotBlank()
         val gdriveStatusTv = TextView(this).apply {
             val fileDesc = if (gdriveLinked) p.gdriveSyncDisplayName.ifBlank { "AetherSAGA_ReadingSync.json" }
-                else L10n.t("연결된 파일 없음 (드라이브 파일 지정 시 자동 저장 가능)", "Not linked (link a Drive file for auto-save)")
+                else L10n.t("드라이브 파일 미지정 (수동 저장 · 기기 백업 가능)", "Drive file not linked (manual / local backup ready)")
             val intervalDesc = com.aether.reader.features.sync.GoogleDriveSyncHelper.formatIntervalLabel(p.gdriveAutoSaveMinutes)
             text = L10n.t("• 대상 파일: $fileDesc\n• 자동 저장: $intervalDesc", "• Target: $fileDesc\n• Schedule: $intervalDesc")
             setPtSize(7.6f)
@@ -2236,87 +2236,75 @@ class LibraryActivity : Activity() {
             setPadding(0, dp(6), 0, 0)
         }
         val gdriveSaveNowBtn = pillButton(
-            if (p.gdriveAutoSaveMinutes <= 0) L10n.t("💾 수동 저장 (드라이브)", "💾 Manual Save (Drive)")
+            if (p.gdriveAutoSaveMinutes <= 0) L10n.t("💾 지금 백업/저장", "💾 Backup / Save Now")
             else L10n.t("⬆ 지금 즉시 저장", "⬆ Save Now"),
             inkCol, btnBg, btnBorder
         ) {
             dlg.dismiss()
-            if (p.gdriveSyncUri.isNotBlank()) {
-                scope.launch {
-                    val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
-                    if (ok) {
-                        toast(L10n.t("☁ 구글 드라이브 파일에 수동 저장을 완료했습니다.", "☁ Manually saved reading info to Google Drive."))
-                    } else {
-                        val shared = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
-                        if (!shared) toast(L10n.t("구글 드라이브 저장에 실패했습니다.", "Failed to save to Google Drive."))
+            val optLinkedDrive = if (p.gdriveSyncUri.isNotBlank()) L10n.t("☁ 연결된 구글 드라이브 파일에 즉시 저장", "☁ Save to Linked Google Drive File") else null
+            val optDirectApp = L10n.t("☁ 구글 드라이브 앱으로 수동 공유/저장", "☁ Share / Save via Google Drive App")
+            val optLocalJson = L10n.t("💾 기기 Documents 폴더에 백업 저장 (.json)", "💾 Save Backup to Device Documents (.json)")
+            val optCancel = L10n.t("취소", "Cancel")
+            val opts = listOfNotNull(optLinkedDrive, optDirectApp, optLocalJson, optCancel)
+            listDialog(L10n.t("💾 백업 · 저장 위치 선택", "💾 Choose Backup Target"), opts, onBack = { settingsMenu() }) { idx ->
+                when (opts[idx]) {
+                    optLinkedDrive -> scope.launch {
+                        val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
+                        toast(if (ok) L10n.t("☁ 구글 드라이브 파일에 저장했습니다.", "☁ Saved to Google Drive file.") else L10n.t("드라이브 저장에 실패했습니다.", "Failed to save to Drive."))
                     }
-                }
-            } else {
-                val optDirectApp = L10n.t("☁ 구글 드라이브 앱으로 수동 저장/공유", "☁ Manual Save / Share via Google Drive App")
-                val optPickFile = L10n.t("📁 구글 드라이브 저장 파일 지정 후 저장", "📁 Pick Google Drive File & Save")
-                val optLocalJson = L10n.t("💾 기기 Documents 폴더에 수동 저장 (.json)", "💾 Manual Save to Device Documents (.json)")
-                val optCancel = L10n.t("취소", "Cancel")
-                val opts = listOf(optDirectApp, optPickFile, optLocalJson, optCancel)
-                listDialog(L10n.t("💾 독서 정보 수동 저장 방법 선택", "💾 Manual Save Options"), opts, onBack = { settingsMenu() }) { idx ->
-                    when (opts[idx]) {
-                        optDirectApp -> scope.launch {
-                            val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
-                            if (!ok) toast(L10n.t("구글 드라이브 공유를 열 수 없습니다.", "Could not open Google Drive share."))
-                        }
-                        optPickFile -> {
-                            showSystemNavigationBar()
-                            com.aether.reader.features.sync.GoogleDriveSyncHelper.launchCreateDriveSyncFile(this@LibraryActivity)
-                        }
-                        optLocalJson -> scope.launch {
-                            val f = backupManager.createBackup()
-                            Toast.makeText(this@LibraryActivity, L10n.t("수동 저장 완료:\n${f.path}", "Manual save complete:\n${f.path}"), Toast.LENGTH_LONG).show()
-                        }
+                    optDirectApp -> scope.launch {
+                        val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
+                        if (!ok) toast(L10n.t("구글 드라이브 공유를 열 수 없습니다.", "Could not open Google Drive share."))
+                    }
+                    optLocalJson -> scope.launch {
+                        val f = backupManager.createBackup()
+                        Toast.makeText(this@LibraryActivity, L10n.t("백업 저장 완료:\n${f.path}", "Backup saved:\n${f.path}"), Toast.LENGTH_LONG).show()
                     }
                 }
             }
         }
-        val gdriveImportBtn = pillButton(L10n.t("⬇ 드라이브 병합 불러오기", "⬇ Import & Merge"), inkCol, btnBg, btnBorder) {
+        val gdriveImportBtn = pillButton(L10n.t("📥 불러오기 · 병합", "📥 Restore & Merge"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
-            showSystemNavigationBar()
-            com.aether.reader.features.sync.GoogleDriveSyncHelper.launchOpenDriveSyncFile(this@LibraryActivity)
+            val optFromDrive = L10n.t("☁ 구글 드라이브 파일에서 불러오기 (3-Way 병합)", "☁ Import & Merge from Google Drive")
+            val optFromLocal = L10n.t("📂 기기 Documents 백업 파일에서 복원 (.json)", "📂 Restore from Device Documents (.json)")
+            val optCancel = L10n.t("취소", "Cancel")
+            val opts = listOf(optFromDrive, optFromLocal, optCancel)
+            listDialog(L10n.t("📥 백업 불러오기 · 병합 위치 선택", "📥 Choose Restore Source"), opts, onBack = { settingsMenu() }) { idx ->
+                when (opts[idx]) {
+                    optFromDrive -> {
+                        showSystemNavigationBar()
+                        com.aether.reader.features.sync.GoogleDriveSyncHelper.launchOpenDriveSyncFile(this@LibraryActivity)
+                    }
+                    optFromLocal -> {
+                        val docs = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "AetherSAGA")
+                        val legacyDocs = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "AetherReader")
+                        val appDocs = File(getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS) ?: filesDir, "AetherSAGA")
+                        val list = (docs.listFiles { f -> f.extension.lowercase() == "json" }?.toList().orEmpty() +
+                            legacyDocs.listFiles { f -> f.extension.lowercase() == "json" }?.toList().orEmpty() +
+                            appDocs.listFiles { f -> f.extension.lowercase() == "json" }?.toList().orEmpty()).distinctBy { it.name }
+                        if (list.isEmpty()) {
+                            Toast.makeText(this@LibraryActivity, L10n.t("Documents/AetherSAGA에 백업 파일이 없습니다.", "No backup files found in Documents/AetherSAGA."), Toast.LENGTH_SHORT).show()
+                        } else {
+                            listDialog(L10n.t("복원할 백업 파일 선택", "Select Backup File to Restore"), list.map { it.name }, onBack = { settingsMenu() }) { fIdx ->
+                                scope.launch {
+                                    val ok = backupManager.restoreBackup(list[fIdx])
+                                    Toast.makeText(this@LibraryActivity, if (ok) L10n.t("복원 및 병합 성공! 책장을 갱신합니다.", "Restore & merge successful!") else L10n.t("복원 실패", "Restore failed"), Toast.LENGTH_SHORT).show()
+                                    if (ok) recreate()
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
         gdriveRow2.addView(gdriveSaveNowBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
         gdriveRow2.addView(gdriveImportBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         gdriveCard.addView(gdriveRow2)
         box.addView(gdriveCard)
 
-        box.addView(secHeader(L10n.t("데이터 백업 및 서재 관리", "Data Backup & Library Management")))
+        // 3-B. 독서 기록 및 서재 관리 카드
+        box.addView(secHeader(L10n.t("독서 기록 및 서재 관리", "Reading Notes & Library Management")))
         val dataCard = makeCard()
-        val backupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-        val backupBtn = pillButton(L10n.t("📤 설정/기록 백업 (.json)", "📤 Backup Settings (.json)"), inkCol, btnBg, btnBorder) {
-            dlg.dismiss()
-            scope.launch {
-                val f = backupManager.createBackup()
-                Toast.makeText(this@LibraryActivity, L10n.t("백업 완료:\n${f.path}", "Backup complete:\n${f.path}"), Toast.LENGTH_LONG).show()
-            }
-        }
-        val restoreBtn = pillButton(L10n.t("📥 백업 복원", "📥 Restore Backup"), inkCol, btnBg, btnBorder) {
-            dlg.dismiss()
-            val docs = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "AetherSAGA")
-            val legacyDocs = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "AetherReader")
-            val list = (docs.listFiles { f -> f.extension.lowercase() == "json" }?.toList().orEmpty() +
-                        legacyDocs.listFiles { f -> f.extension.lowercase() == "json" }?.toList().orEmpty()).distinctBy { it.name }
-            if (list.isEmpty()) {
-                Toast.makeText(this@LibraryActivity, L10n.t("Documents/AetherSAGA에 백업 파일이 없습니다.", "No backup files found in Documents/AetherSAGA."), Toast.LENGTH_SHORT).show()
-            } else {
-                listDialog(L10n.t("복원할 백업 파일 선택", "Select Backup File to Restore"), list.map { it.name }) { idx ->
-                    scope.launch {
-                        val ok = backupManager.restoreBackup(list[idx])
-                        Toast.makeText(this@LibraryActivity, if (ok) L10n.t("복원 성공! 책장을 갱신합니다.", "Restore successful! Updating library.") else L10n.t("복원 실패", "Restore failed"), Toast.LENGTH_SHORT).show()
-                        if (ok) recreate()
-                    }
-                }
-            }
-        }
-        backupRow.addView(backupBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
-        backupRow.addView(restoreBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        dataCard.addView(backupRow)
-        dataCard.addView(makeDivider())
 
         val viewAllHlBtn = pillButton(L10n.t("🖍 하이라이트 및 북마크 열람/관리", "🖍 Browse Highlights & Bookmarks"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()

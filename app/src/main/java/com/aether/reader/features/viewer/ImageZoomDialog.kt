@@ -72,6 +72,7 @@ object ImageZoomDialog {
             }
             setPadding(activity.dp(12), activity.dp(8), activity.dp(8), activity.dp(8))
         }
+        val titleCol = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
         val titleTv = TextView(activity).apply {
             text = bookTitle.ifBlank { L10n.t("이미지 확대 보기", "Image Zoom") }
             setPtSize(8.5f)
@@ -80,6 +81,14 @@ object ImageZoomDialog {
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         }
+        val hintTv = TextView(activity).apply {
+            text = L10n.t("두 손가락 핀치 확대/축소 · 한 손가락 이동", "Pinch to zoom · Drag to pan")
+            setPtSize(7f)
+            setTextColor(if (isEink) ReaderTheme.EINK_MUTED else 0xFFB0B0B8.toInt())
+            maxLines = 1
+        }
+        titleCol.addView(titleTv)
+        titleCol.addView(hintTv)
         val zoomPctTv = TextView(activity).apply {
             text = "100%"
             setPtSize(8.2f)
@@ -96,7 +105,7 @@ object ImageZoomDialog {
             setPadding(activity.dp(10), activity.dp(4), activity.dp(10), activity.dp(4))
             setOnClickListener { dialog.dismiss() }
         }
-        topBar.addView(titleTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        topBar.addView(titleCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         topBar.addView(zoomPctTv)
         topBar.addView(closeBtn)
 
@@ -145,21 +154,17 @@ object ImageZoomDialog {
             zoomPctTv.text = "${(scale * 100f).toInt()}%"
         }
 
-        val btnMinus = makeCtrlBtn("−") { zoomView.stepZoom(0.75f) }
-        val btnReset = makeCtrlBtn(L10n.t("맞춤", "Fit")) { zoomView.resetFit() }
-        val btnPlus = makeCtrlBtn("+") { zoomView.stepZoom(1.35f) }
-        val btnRotate = makeCtrlBtn("↻") { zoomView.rotate90() }
-        val btnShare = makeCtrlBtn(L10n.t("📢 카드 공유", "📢 Share"), emphasized = true) {
+        val btnReset = makeCtrlBtn(L10n.t("맞춤 (100%)", "Fit")) { zoomView.resetFit() }
+        val btnRotate = makeCtrlBtn(L10n.t("↻ 회전", "↻ Rotate")) { zoomView.rotate90() }
+        val btnShare = makeCtrlBtn(L10n.t("📢 카드 공유", "📢 Share Card"), emphasized = true) {
             onShareCard(zoomView.currentOrientedBitmap())
         }
-        val btnSave = makeCtrlBtn("💾") {
+        val btnSave = makeCtrlBtn(L10n.t("💾 저장", "💾 Save")) {
             onSaveRaw(zoomView.currentOrientedBitmap())
         }
 
-        val gap = activity.dp(5)
-        bottomBar.addView(btnMinus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = gap })
+        val gap = activity.dp(6)
         bottomBar.addView(btnReset, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = gap })
-        bottomBar.addView(btnPlus, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = gap })
         bottomBar.addView(btnRotate, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { rightMargin = gap })
         bottomBar.addView(btnShare, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = gap })
         bottomBar.addView(btnSave, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -185,6 +190,7 @@ object ImageZoomDialog {
         private var maxScale = 4.5f
         private var curScale = 1f
         private val lastTouch = PointF()
+        private var activePointerId = MotionEvent.INVALID_POINTER_ID
         private var isDragging = false
         private var initialized = false
 
@@ -312,25 +318,49 @@ object ImageZoomDialog {
             gestureDetector.onTouchEvent(event)
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    lastTouch.set(event.x, event.y)
+                    activePointerId = event.getPointerId(0)
+                    lastTouch.set(event.getX(0), event.getY(0))
                     isDragging = true
+                }
+                MotionEvent.ACTION_POINTER_DOWN -> {
+                    // Pinch started: pause 1-finger drag until back to 1 finger
+                    isDragging = false
                 }
                 MotionEvent.ACTION_MOVE -> {
                     if (isDragging && !scaleDetector.isInProgress && event.pointerCount == 1) {
-                        val dx = event.x - lastTouch.x
-                        val dy = event.y - lastTouch.y
-                        imgMatrix.postTranslate(dx, dy)
-                        clampTranslation()
-                        imageMatrix = imgMatrix
-                        lastTouch.set(event.x, event.y)
+                        val idx = event.findPointerIndex(activePointerId)
+                        if (idx >= 0) {
+                            val x = event.getX(idx)
+                            val y = event.getY(idx)
+                            val dx = x - lastTouch.x
+                            val dy = y - lastTouch.y
+                            imgMatrix.postTranslate(dx, dy)
+                            clampTranslation()
+                            imageMatrix = imgMatrix
+                            lastTouch.set(x, y)
+                        }
                     }
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> isDragging = false
                 MotionEvent.ACTION_POINTER_UP -> {
-                    val idx = if (event.actionIndex == 0) 1 else 0
-                    if (idx < event.pointerCount) {
-                        lastTouch.set(event.getX(idx), event.getY(idx))
+                    val upIdx = event.actionIndex
+                    val upId = event.getPointerId(upIdx)
+                    if (upId == activePointerId) {
+                        val newIdx = if (upIdx == 0) 1 else 0
+                        if (newIdx < event.pointerCount) {
+                            activePointerId = event.getPointerId(newIdx)
+                            lastTouch.set(event.getX(newIdx), event.getY(newIdx))
+                        }
+                    } else {
+                        val curIdx = event.findPointerIndex(activePointerId)
+                        if (curIdx >= 0) {
+                            lastTouch.set(event.getX(curIdx), event.getY(curIdx))
+                        }
                     }
+                    isDragging = (event.pointerCount - 1 == 1)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    isDragging = false
+                    activePointerId = MotionEvent.INVALID_POINTER_ID
                 }
             }
             return true

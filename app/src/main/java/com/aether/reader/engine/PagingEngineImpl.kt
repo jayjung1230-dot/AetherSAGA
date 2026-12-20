@@ -1398,28 +1398,43 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
 
     override fun imageBitmapAt(xPx: Int, yPx: Int): Bitmap? {
         if (isImageBased) return currentPageBitmapCopy()
-        val (lay, off) = offsetAt(xPx, yPx) ?: return null
+        val lay = cache ?: return null
+        if (lay.chapter != cur.chapter) return null
+        val sl = lay.sl
         val sp = lay.text as? android.text.Spanned ?: return null
-        val s = (off - 3).coerceAtLeast(0)
-        val e = (off + 3).coerceAtMost(sp.length)
-        if (s >= e) return null
-        val spans = sp.getSpans(s, e, BookImageSpan::class.java) ?: return null
-        val slopPx = ((viewport?.dpi ?: 160) / 160f * 16f).coerceAtLeast(14f)
-        for (imgSpan in spans) {
-            if (imgSpan.isInline || imgSpan.bitmap.isRecycled) continue
-            val st = sp.getSpanStart(imgSpan)
-            val en = sp.getSpanEnd(imgSpan)
-            if (st < 0 || en <= st) continue
-            val rects = selectionBounds(TextRange(lay.chapter, st.toLong(), en.toLong(), "")) ?: continue
-            val hit = rects.any { r ->
-                xPx >= (r.left - slopPx) && xPx <= (r.right + slopPx) &&
-                    yPx >= (r.top - slopPx) && yPx <= (r.bottom + slopPx)
-            }
-            if (hit) {
-                return try {
-                    imgSpan.bitmap.copy(Bitmap.Config.ARGB_8888, false)
-                } catch (_: Throwable) {
-                    imgSpan.bitmap
+        val slopPx = ((viewport?.dpi ?: 160) / 160f * 18f).coerceAtLeast(16f)
+
+        for (k in 0 until lay.colsPerPage) {
+            val x0 = lay.marginLeftPx + k * (colW + COLUMN_GAP)
+            if (xPx < x0 - slopPx || xPx > x0 + colW + slopPx) continue
+            val colIdx = cur.page * lay.colsPerPage + k
+            if (colIdx >= lay.colCount) continue
+            val l0 = lay.colStarts[colIdx]
+            val l1 = lay.colStarts[colIdx + 1]
+            if (l1 <= l0) continue
+            val colTop = sl.getLineTop(l0)
+
+            for (line in l0 until l1) {
+                val lineTopY = lay.marginTopPx + (sl.getLineTop(line) - colTop)
+                val lineBotY = lay.marginTopPx + (sl.getLineBottom(line) - colTop)
+                if (yPx < lineTopY - slopPx || yPx > lineBotY + slopPx) continue
+
+                val ls = sl.getLineStart(line)
+                val le = sl.getLineEnd(line).coerceAtMost(sp.length)
+                if (ls >= le) continue
+                val spans = sp.getSpans(ls, le, BookImageSpan::class.java) ?: continue
+                for (imgSpan in spans) {
+                    if (imgSpan.isInline || imgSpan.bitmap.isRecycled) continue
+                    val drawW = imgSpan.drawW.coerceAtLeast(1)
+                    val imgLeft = x0 + ((colW - drawW) / 2f).coerceAtLeast(0f)
+                    val imgRight = imgLeft + drawW
+                    if (xPx >= imgLeft - slopPx && xPx <= imgRight + slopPx) {
+                        return try {
+                            imgSpan.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                        } catch (_: Throwable) {
+                            imgSpan.bitmap
+                        }
+                    }
                 }
             }
         }

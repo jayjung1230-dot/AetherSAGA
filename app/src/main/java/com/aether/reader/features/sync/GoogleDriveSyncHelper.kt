@@ -216,12 +216,29 @@ object GoogleDriveSyncHelper {
         }
     }
 
-    /** Pure JSON builder for reading progress, highlights, completed books, stats, goals, shelves & tags. */
+    /** Unified lossless JSON builder: preferences, books, highlights, completed books, stats, goals, shelves & tags. */
     suspend fun buildSyncJson(db: AppDatabase, prefs: Prefs): String {
         val root = JSONObject()
-        root.put("schema", "aether_saga_sync_v2")
+        root.put("schema", "aether_saga_backup_v2")
         root.put("version", 2)
+        root.put("appName", "AetherSAGA")
         root.put("updatedAt", System.currentTimeMillis())
+
+        root.put("preferences", JSONObject().apply {
+            put("fontSizePt", prefs.fontSizePt)
+            put("lineHeight", prefs.lineHeight.toDouble())
+            put("paraSpacingDp", prefs.paraSpacingDp)
+            put("marginDp", prefs.marginDp)
+            put("boldness", prefs.boldness)
+            put("refreshEvery", prefs.refreshEvery)
+            put("dropCaps", prefs.dropCaps)
+            put("readingRuler", prefs.readingRuler)
+            put("followSystemBrightness", prefs.followSystemBrightness)
+            put("displayDevicePreset", prefs.displayDevicePreset)
+            put("dark", prefs.dark)
+            put("pdfLayoutMode", prefs.pdfLayoutMode)
+            put("pdfContrastBoost", prefs.pdfContrastBoost)
+        })
 
         val booksArr = JSONArray()
         for (b in db.books().all()) {
@@ -286,12 +303,51 @@ object GoogleDriveSyncHelper {
             put("yearlyGoalBooks", prefs.yearlyGoalBooks)
         })
 
+        val shelvesArr = JSONArray()
+        prefs.getShelves().forEach { shelvesArr.put(it) }
+        root.put("shelves", shelvesArr)
+
+        val shelfMapObj = JSONObject()
+        prefs.getAllBookShelves().forEach { (k, v) -> shelfMapObj.put(k, v) }
+        root.put("bookShelfMap", shelfMapObj)
+
+        val tagsObj = JSONObject()
+        prefs.getAllBookTagsMap().forEach { (k, tags) ->
+            val arr = JSONArray()
+            tags.forEach { arr.put(it) }
+            tagsObj.put(k, arr)
+        }
+        root.put("bookTagsMap", tagsObj)
+
         return root.toString(2)
     }
 
-    /** Lossless 3-Way Merge: keeps newest progress, unions highlights, unions completed books, max-merges daily stats. */
-    suspend fun mergeSyncJson(rawJson: String, db: AppDatabase, prefs: Prefs): MergeSummary {
+    /** Lossless 3-Way Merge: keeps newest progress, unions highlights, unions completed books, max-merges daily stats, shelves & tags. */
+    suspend fun mergeSyncJson(
+        rawJson: String,
+        db: AppDatabase,
+        prefs: Prefs,
+        restorePreferences: Boolean = false
+    ): MergeSummary {
         val root = JSONObject(rawJson.trimStart('\uFEFF'))
+        if (restorePreferences && root.has("preferences")) {
+            val p = root.optJSONObject("preferences")
+            if (p != null) {
+                prefs.fontSizePt = p.optInt("fontSizePt", prefs.fontSizePt)
+                prefs.lineHeight = p.optDouble("lineHeight", prefs.lineHeight.toDouble()).toFloat()
+                prefs.paraSpacingDp = p.optInt("paraSpacingDp", prefs.paraSpacingDp)
+                prefs.marginDp = p.optInt("marginDp", prefs.marginDp)
+                prefs.boldness = p.optInt("boldness", prefs.boldness)
+                prefs.refreshEvery = p.optInt("refreshEvery", prefs.refreshEvery)
+                prefs.dropCaps = p.optBoolean("dropCaps", prefs.dropCaps)
+                prefs.readingRuler = p.optBoolean("readingRuler", prefs.readingRuler)
+                prefs.followSystemBrightness = p.optBoolean("followSystemBrightness", prefs.followSystemBrightness)
+                prefs.displayDevicePreset = p.optString("displayDevicePreset", prefs.displayDevicePreset)
+                prefs.dark = p.optBoolean("dark", prefs.dark)
+                if (p.has("pdfLayoutMode")) prefs.pdfLayoutMode = p.optString("pdfLayoutMode", prefs.pdfLayoutMode)
+                if (p.has("pdfContrastBoost")) prefs.pdfContrastBoost = p.optBoolean("pdfContrastBoost", prefs.pdfContrastBoost)
+            }
+        }
         var booksUpdated = 0
         var highlightsAdded = 0
         var completedAdded = 0
@@ -405,10 +461,40 @@ object GoogleDriveSyncHelper {
             }
         }
 
-        // 5. Merge Reading Goals if present
+        // 5. Merge Reading Goals, Shelves & Book Tags if present
         root.optJSONObject("goals")?.let { g ->
             if (g.has("dailyGoalMinutes")) prefs.dailyGoalMinutes = g.optInt("dailyGoalMinutes", prefs.dailyGoalMinutes).coerceIn(0, 1440)
             if (g.has("yearlyGoalBooks")) prefs.yearlyGoalBooks = g.optInt("yearlyGoalBooks", prefs.yearlyGoalBooks).coerceIn(0, 999)
+        }
+        root.optJSONArray("shelves")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                val name = arr.optString(i).trim()
+                if (name.isNotEmpty()) prefs.addShelf(name)
+            }
+        }
+        root.optJSONObject("bookShelfMap")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val path = keys.next()
+                val shelf = obj.optString(path).trim()
+                if (shelf.isNotEmpty() && prefs.getBookShelf(path).isBlank()) {
+                    prefs.addShelf(shelf)
+                    prefs.setBookShelf(path, shelf)
+                }
+            }
+        }
+        root.optJSONObject("bookTagsMap")?.let { obj ->
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val path = keys.next()
+                val arr = obj.optJSONArray(path) ?: continue
+                val tags = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val t = arr.optString(i).trim()
+                    if (t.isNotEmpty()) tags.add(t)
+                }
+                if (tags.isNotEmpty()) prefs.addTagsToBooks(listOf(path), tags)
+            }
         }
 
         return MergeSummary(booksUpdated, highlightsAdded, completedAdded, statsDaysMerged)

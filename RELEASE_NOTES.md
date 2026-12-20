@@ -1,14 +1,25 @@
 # Aether SAGA – Release Notes
 
-## [Ver. 2.8] - 2026-12-13
-*OPDS 1.2 Catalog Browser, Direct Obsidian/Notion Markdown & TXT Export, Auto Series Grouping & Batch Book Tags, Daily/Yearly Reading Goals & GitHub Actions CI*
+## [Ver. 2.8] - 2026-12-20
+*Kindle-Style Image Pinch-Zoom & Card Share, Book Picker Cover Previews, Duplicate Book Alerts, Permanent Highlight Archive, Unified Google Drive Auto-Save (5/10/15/30m), OPDS 1.2 Browser, Obsidian/Notion Markdown Export, Series/Tags & Reading Goals*
 
 ---
 
 ### 🌟 Ver. 2.8 개요 (Overview)
-**Aether SAGA Ver. 2.8**은 기존 Ver. 2.7의 모든 코어 기능과 안정성을 100% 보존한 채, **독립 모듈형 사용자 경험 확장 4종**과 **지속적 통합(CI) 및 단위 테스트 안전망**을 추가한 릴리즈입니다.
+**Aether SAGA Ver. 2.8**은 기존 Ver. 2.7의 모든 코어 기능과 안정성을 100% 보존한 채, **독립 모듈형 사용자 경험 확장**과 **통합 클라우드/로컬 백업·지속적 통합(CI)**을 완성한 릴리즈입니다.
 
-1. **OPDS 1.2 카탈로그 브라우저 (`features/opds/OpdsCatalogClient.kt`, `OpdsBrowserDialog.kt`)**:
+1. **책 속 이미지 길게 누르기 — 킨들 스타일 핀치 확대 & 이미지 독서 카드 공유 (`ImageZoomDialog.kt`, `ImageCardRenderer.kt`, `PagingEngineImpl.kt`)**:
+   - EPUB/HTML 본문 삽화 및 CBZ 만화 페이지를 길게 누른 뒤 손가락을 떼면 `[🔍 이미지 확대 보기] · [📢 이미지 독서 카드 공유] · [💾 원본 이미지 저장]` 팝업 표시 (PDF는 선택 메뉴 상단에 페이지 확대/카드 공유 제공).
+   - 두 손가락 핀치 확대/축소(100%~450%), 한 손가락 부드러운 드래그 이동(Pan), 더블 탭 확대 순환, 90° 회전 지원.
+   - 기존 문장 카드와 동일한 1:1 피드 / 9:16 스토리 레이아웃의 이미지 독서 카드 생성 및 SNS/갤러리 공유 지원.
+2. **도서 추가 화면 표지 미리보기 · 중복 도서 알림 · 하이라이트 영구 보관 (`PickerCoverThumbnailer.kt`, `FolderPickerHelper.kt`, `FileImportManager.kt`)**:
+   - 내장 도서 탐색기에서 `EPUB · PDF · CBZ · MOBI` 파일 좌측에 비동기 표지/첫 페이지 썸네일 미리보기 표시 (자연 숫자 정렬 적용).
+   - 동일 경로 또는 동일 제목·파일 크기의 중복 도서 추가 시 자동 감지 및 안내 팝업 표시.
+   - 다 읽은 책을 서재에서 제거해도 작성한 하이라이트와 독서 메모가 삭제되지 않고 도서명·저자와 함께 영구 보관.
+3. **통합 백업 & 구글 드라이브 자동 저장 (`GoogleDriveSyncHelper.kt`, `BackupRestoreManager.kt`)**:
+   - 로컬 백업과 구글 드라이브 동기화를 단일 무손실 스키마(`aether_saga_backup_v2`: 설정·진행률·하이라이트·완독·일일통계·목표·책장·태그) 및 3-Way 병합 엔진으로 통합.
+   - Android SAF 영구 권한 기반으로 **끄기 / 5분 / 10분 / 15분 / 30분** 자동 저장 간격 설정 및 수동 백업 지원, E-Ink 플로팅 `[◀ 뒤로] [✕ 탐색기 닫기]` 바 연동.
+4. **OPDS 1.2 카탈로그 브라우저 (`features/opds/OpdsCatalogClient.kt`, `OpdsBrowserDialog.kt`)**:
    - 외부 네트워크 라이브러리 없이 순수 `HttpURLConnection` + `XmlPullParser`로 Calibre-Web, Kavita, Komga, Standard Ebooks 등 OPDS 1.2 Atom 카탈로그 탐색.
    - Basic Auth 인증, 리다이렉트 추적, 다음 페이지 탐색 및 원탭 다운로드 후 서재 자동 등록(표지·메타데이터 추출 포함).
 2. **하이라이트·메모 직접 내보내기 — Markdown(Obsidian/Notion) & TXT (`features/share/MarkdownNoteExporter.kt`)**:

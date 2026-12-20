@@ -1335,9 +1335,31 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         view.selectionRects = null
     }
 
+    private var pendingLongPressImage: Bitmap? = null
+
     override fun onSelectionStart(x: Int, y: Int) {
         enterReaderMode(ReaderMode.SELECTING)
         clearAllSelection()
+        pendingLongPressImage = null
+
+        // Option A: Detect EPUB/HTML block image or CBZ/ZIP comic page on long-press
+        if (!engine.isImageBased) {
+            val imgBmp = engine.imageBitmapAt(x, y)
+            if (imgBmp != null) {
+                pendingLongPressImage = imgBmp
+                return
+            }
+        } else {
+            val fmt = (book?.format ?: File(path).extension).uppercase()
+            if (fmt == "CBZ" || fmt == "CBR" || fmt == "ZIP") {
+                val pageBmp = engine.currentPageBitmapCopy()
+                if (pageBmp != null) {
+                    pendingLongPressImage = pageBmp
+                    return
+                }
+            }
+        }
+
         val r = engine.hitTest(x, y) ?: run {
             readerMode = ReaderMode.READING
             return
@@ -1349,6 +1371,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     override fun onSelectionDrag(x: Int, y: Int) {
+        if (pendingLongPressImage != null) return
         val anchor = selectionAnchorRange ?: return
         val now = System.currentTimeMillis()
         // On E-Ink, throttle drag redraws to ~7fps (~140ms) to avoid 60Hz partial-refresh ghosting & lag
@@ -1368,6 +1391,13 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     override fun onSelectionEnd() {
+        val img = pendingLongPressImage
+        if (img != null) {
+            pendingLongPressImage = null
+            readerMode = ReaderMode.READING
+            showImageActionMenu(img)
+            return
+        }
         if (hasPendingDrag) {
             hasPendingDrag = false
             selectionAnchorRange?.let { anchor ->
@@ -1389,6 +1419,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     override fun onSelectionCancel() {
+        pendingLongPressImage = null
         clearAllSelection()
     }
 
