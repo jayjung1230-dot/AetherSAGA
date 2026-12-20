@@ -48,6 +48,10 @@ interface BookContainer : Closeable {
     fun footnotesForChapter(index: Int): Map<String, String> = emptyMap()
     fun coverBytes(): ByteArray? = null
     fun getPageBounds(index: Int, targetW: Int, targetH: Int): RectF? = null
+    /** Maps a virtual chapter/spread index back to its primary 0-based raw page index. */
+    fun rawPageForChapter(index: Int): Int = index
+    /** Maps a 0-based raw page index to the virtual chapter/spread index containing it. */
+    fun chapterForRawPage(rawPage: Int): Int = rawPage.coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
 }
 
 object HtmlPatterns {
@@ -373,7 +377,12 @@ object Containers {
         val isWideScreen = dm != null && dm.widthPixels >= (dm.heightPixels * 0.90f)
         val isLcdDisplay = appCtx?.isLcdMode() ?: false
 
-        val pdfMode = appPrefs?.getBookPdfLayoutMode(cleanPath, appPrefs.pdfLayoutMode) ?: "AUTO_CROP"
+        val pdfRawMode = appPrefs?.getBookPdfLayoutMode(cleanPath, appPrefs.pdfLayoutMode) ?: "AUTO_CROP"
+        val pdfMode = if (pdfRawMode == "DOUBLE_PAGE_AUTO") {
+            if (isLcdDisplay && isWideScreen) "DOUBLE_PAGE" else "AUTO_CROP"
+        } else {
+            pdfRawMode
+        }
         val pdfDir = appPrefs?.getBookDirection(cleanPath, appPrefs.pdfDirection) ?: "LTR"
         val pdfCoverSingle = appPrefs?.getBookCoverSingle(cleanPath, appPrefs.pdfCoverSingle) ?: true
         val pdfShift = appPrefs?.getBookSpreadShift(cleanPath) ?: false

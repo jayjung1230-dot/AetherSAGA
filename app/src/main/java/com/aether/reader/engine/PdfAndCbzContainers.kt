@@ -133,16 +133,27 @@ class PdfContainer(
         if (count <= 0) return emptyList()
         if (layoutMode == "DOUBLE_PAGE") {
             val isRtl = (direction == "RTL")
+            // Fast large-file guard: if >250 pages and none of the first 12 pages are wide spreads,
+            // skip per-page openPage() probing on remaining pages to guarantee instant open on E-Ink.
+            val checkWide: (Int) -> Boolean = run {
+                val probeSingle: (Int) -> Boolean = { idx ->
+                    try {
+                        renderer.openPage(idx).use { p -> p.height > 0 && p.width > (p.height * 1.15f) }
+                    } catch (_: Throwable) { false }
+                }
+                if (count <= 250) {
+                    probeSingle
+                } else {
+                    val sampleHasWide = (0 until minOf(12, count)).any { probeSingle(it) }
+                    if (!sampleHasWide) { _ -> false } else { idx -> idx < 250 && probeSingle(idx) }
+                }
+            }
             val slots = SpreadPairingHelper.buildDoublePageSlots(
                 pageCount = count,
                 isRtl = isRtl,
                 coverSingle = coverSingle,
                 shiftOne = spreadShift,
-                isWidePage = { idx ->
-                    try {
-                        renderer.openPage(idx).use { p -> p.height > 0 && p.width > (p.height * 1.15f) }
-                    } catch (_: Throwable) { false }
-                }
+                isWidePage = checkWide
             )
             return slots.map { s ->
                 if (s.rightPage >= 0) {
@@ -481,6 +492,17 @@ class PdfContainer(
         }
     } catch (_: Throwable) { null }
 
+    override fun rawPageForChapter(index: Int): Int {
+        val s = slices.getOrNull(index) ?: return index.coerceIn(0, (rawPageCount - 1).coerceAtLeast(0))
+        return if (s.secondRawPage >= 0) minOf(s.rawPage, s.secondRawPage) else s.rawPage
+    }
+
+    override fun chapterForRawPage(rawPage: Int): Int {
+        if (slices.isEmpty()) return 0
+        val idx = slices.indexOfFirst { it.rawPage == rawPage || it.secondRawPage == rawPage }
+        return if (idx >= 0) idx else rawPage.coerceIn(0, slices.size - 1)
+    }
+
     @Synchronized
     override fun close() {
         try { inkBoundsCache.evictAll() } catch (_: Throwable) {}
@@ -515,15 +537,24 @@ class CbzContainer(
         if (n <= 0) return emptyList()
         val isRtl = (direction == "RTL")
         if (doublePage) {
+            val checkWide: (Int) -> Boolean = run {
+                val probeSingle: (Int) -> Boolean = { idx ->
+                    val dims = streamer.peekPageDimensions(idx)
+                    dims != null && dims.second > 0 && dims.first > (dims.second * 1.15f)
+                }
+                if (n <= 250) {
+                    probeSingle
+                } else {
+                    val sampleHasWide = (0 until minOf(12, n)).any { probeSingle(it) }
+                    if (!sampleHasWide) { _ -> false } else { idx -> idx < 250 && probeSingle(idx) }
+                }
+            }
             return SpreadPairingHelper.buildDoublePageSlots(
                 pageCount = n,
                 isRtl = isRtl,
                 coverSingle = coverSingle,
                 shiftOne = spreadShift,
-                isWidePage = { idx ->
-                    val dims = streamer.peekPageDimensions(idx)
-                    dims != null && dims.second > 0 && dims.first > (dims.second * 1.15f)
-                }
+                isWidePage = checkWide
             )
         }
         val out = ArrayList<SpreadSlot>(n)
@@ -604,6 +635,17 @@ class CbzContainer(
 
     override fun getPageBounds(index: Int, targetW: Int, targetH: Int): RectF? =
         RectF(0f, 0f, targetW.toFloat(), targetH.toFloat())
+
+    override fun rawPageForChapter(index: Int): Int {
+        val s = virtualPages.getOrNull(index) ?: return index.coerceIn(0, (streamer.pages.size - 1).coerceAtLeast(0))
+        return if (s.rightPage >= 0) minOf(s.leftPage, s.rightPage) else s.leftPage
+    }
+
+    override fun chapterForRawPage(rawPage: Int): Int {
+        if (virtualPages.isEmpty()) return 0
+        val idx = virtualPages.indexOfFirst { it.leftPage == rawPage || it.rightPage == rawPage }
+        return if (idx >= 0) idx else rawPage.coerceIn(0, virtualPages.size - 1)
+    }
 
     @Synchronized
     override fun coverBytes(): ByteArray? = streamer.extractFastCoverBytes(true)

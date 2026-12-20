@@ -141,6 +141,31 @@ class Prefs(ctx: Context) {
         sp.edit().putString(bookSettingKey(path, "pdfm"), mode).apply()
     }
 
+    /** Exports all per-book comic/PDF overrides (`bk_*`) for lossless backup & Google Drive sync. */
+    fun exportPerBookOverrides(): Map<String, Any> {
+        val out = LinkedHashMap<String, Any>()
+        for ((k, v) in sp.all) {
+            if (k.startsWith("bk_") && (v is String || v is Boolean)) {
+                out[k] = v
+            }
+        }
+        return out
+    }
+
+    /** Imports per-book comic/PDF overrides (`bk_*`) from backup/sync without overwriting unrelated prefs. */
+    fun importPerBookOverrides(entries: Map<String, Any>) {
+        if (entries.isEmpty()) return
+        val ed = sp.edit()
+        for ((k, v) in entries) {
+            if (!k.startsWith("bk_")) continue
+            when (v) {
+                is Boolean -> ed.putBoolean(k, v)
+                is String -> ed.putString(k, v)
+            }
+        }
+        ed.apply()
+    }
+
     // Display
     var boldness by int("boldness", 1)
     var refreshEvery by int("refreshEvery", 6)

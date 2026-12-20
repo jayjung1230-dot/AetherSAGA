@@ -237,7 +237,17 @@ object GoogleDriveSyncHelper {
             put("displayDevicePreset", prefs.displayDevicePreset)
             put("dark", prefs.dark)
             put("pdfLayoutMode", prefs.pdfLayoutMode)
+            put("pdfDirection", prefs.pdfDirection)
             put("pdfContrastBoost", prefs.pdfContrastBoost)
+            put("comicDirection", prefs.comicDirection)
+            put("comicDoublePageMode", prefs.comicDoublePageMode)
+            put("comicSplitMode", prefs.comicSplitMode)
+            put("comicContrastBoost", prefs.comicContrastBoost)
+            val bookOverrides = JSONObject()
+            for ((k, v) in prefs.exportPerBookOverrides()) {
+                bookOverrides.put(k, v)
+            }
+            put("bookOverrides", bookOverrides)
         })
 
         val booksArr = JSONArray()
@@ -345,7 +355,22 @@ object GoogleDriveSyncHelper {
                 prefs.displayDevicePreset = p.optString("displayDevicePreset", prefs.displayDevicePreset)
                 prefs.dark = p.optBoolean("dark", prefs.dark)
                 if (p.has("pdfLayoutMode")) prefs.pdfLayoutMode = p.optString("pdfLayoutMode", prefs.pdfLayoutMode)
+                if (p.has("pdfDirection")) prefs.pdfDirection = p.optString("pdfDirection", prefs.pdfDirection)
                 if (p.has("pdfContrastBoost")) prefs.pdfContrastBoost = p.optBoolean("pdfContrastBoost", prefs.pdfContrastBoost)
+                if (p.has("comicDirection")) prefs.comicDirection = p.optString("comicDirection", prefs.comicDirection)
+                if (p.has("comicDoublePageMode")) prefs.comicDoublePageMode = p.optString("comicDoublePageMode", prefs.comicDoublePageMode)
+                if (p.has("comicSplitMode")) prefs.comicSplitMode = p.optString("comicSplitMode", prefs.comicSplitMode)
+                if (p.has("comicContrastBoost")) prefs.comicContrastBoost = p.optBoolean("comicContrastBoost", prefs.comicContrastBoost)
+                p.optJSONObject("bookOverrides")?.let { bo ->
+                    val map = LinkedHashMap<String, Any>()
+                    val keys = bo.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = bo.opt(k)
+                        if (v is Boolean || v is String) map[k] = v
+                    }
+                    prefs.importPerBookOverrides(map)
+                }
             }
         }
         var booksUpdated = 0

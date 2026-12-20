@@ -138,7 +138,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     private val autoTurnRunnable = object : Runnable {
         override fun run() {
             if (!app.prefs.autoTurnEnabled) return
-            turn(forward = true)
+            turn(forward = true, spatialGesture = false)
             val sec = app.prefs.autoTurnSeconds.coerceIn(10, 120)
             handler.postDelayed(this, sec * 1000L)
         }
@@ -282,7 +282,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         orientationMgr = OrientationManager(this, app.prefs) {
             relayoutNow()
         }
-        keys = KeyEventDispatcher(app.prefs) { perform(it) }
+        keys = KeyEventDispatcher(app.prefs) { perform(it, spatialGesture = false) }
         tts = TtsController(
             ctx = this,
             allowSpeaker = {
@@ -292,7 +292,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                     app.hardware.spec.displayKind == DisplayKind.LCD_OLED || app.hardware.spec.isTablet
                 }
             }
-        ) { handler.post { if (tts.speaking) turn(true, speakAfter = true) } }
+        ) { handler.post { if (tts.speaking) turn(true, speakAfter = true, spatialGesture = false) } }
         tts.onSentenceDone = {
             handler.post {
                 if (tts.speaking) {
@@ -552,7 +552,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             })
         }
         val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
-        val isComic = (book?.format == "CBZ" || book?.format == "CBR" || path.endsWith(".cbz", true) || path.endsWith(".cbr", true))
+        val isComic = (book?.format == "CBZ" || book?.format == "CBR" ||
+            path.endsWith(".cbz", true) || path.endsWith(".cbr", true) || path.endsWith(".zip", true))
         val isPdf = (book?.format == "PDF" || path.endsWith(".pdf", true))
         if (isComic) {
             addQuickBtn(L10n.t("🎨 만화설정", "🎨 Manga")) { showComicSettingsDialog() }
@@ -856,6 +857,9 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             val w = view.width.coerceAtLeast(100)
             val vp = viewport()
             val oldChapterCount = engine.chapters.size
+            val oldRawPage = if (reopenContainer && engine.isImageBased) {
+                (engine as? PagingEngineImpl)?.rawPageForChapter(targetLoc.chapterIndex) ?: targetLoc.chapterIndex
+            } else -1
             if (reopenContainer) {
                 val resolvedFmt = book?.format?.let { runCatching { BookFormat.valueOf(it) }.getOrNull() }
                     ?: Containers.formatOf(path, this@ReaderActivity)
@@ -865,9 +869,14 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 engine.relayout(typography(w), vp)
             }
             val effectiveLoc = if (reopenContainer && engine.isImageBased && oldChapterCount > 0 && engine.chapters.size != oldChapterCount) {
-                val newTotal = engine.chapters.size.coerceAtLeast(1)
-                val ratio = (targetLoc.chapterIndex.toFloat() / oldChapterCount.toFloat()).coerceIn(0f, 1f)
-                val mappedCh = (ratio * newTotal).toInt().coerceIn(0, newTotal - 1)
+                val exactCh = if (oldRawPage >= 0) {
+                    (engine as? PagingEngineImpl)?.chapterForRawPage(oldRawPage)
+                } else null
+                val mappedCh = exactCh ?: run {
+                    val newTotal = engine.chapters.size.coerceAtLeast(1)
+                    val ratio = (targetLoc.chapterIndex.toFloat() / oldChapterCount.toFloat()).coerceIn(0f, 1f)
+                    (ratio * newTotal).toInt().coerceIn(0, newTotal - 1)
+                }
                 BookLocation(mappedCh, 0L, targetLoc.progress)
             } else {
                 targetLoc
@@ -967,7 +976,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
     }
 
-    private fun turn(forward: Boolean, speakAfter: Boolean = false) {
+    private fun turn(forward: Boolean, speakAfter: Boolean = false, spatialGesture: Boolean = true) {
         dismissHighlightDeleteButton()
         if (!crossPageSelectionActive) {
             dismissSelectionBar()
@@ -990,8 +999,9 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             isPdfFile -> app.prefs.getBookDirection(path, app.prefs.pdfDirection) == "RTL"
             else -> false
         }
-        // Invert navigation for Right-to-Left Manga (CBZ/CBR/ZIP & Scanned PDF Manga)
-        val actualForward = if (isMangaRtl) !forward else forward
+        // Only invert spatial touch/swipe gestures for Right-to-Left Manga;
+        // physical volume keys, Bluetooth remotes, and auto-turn always advance logically forward/backward.
+        val actualForward = if (isMangaRtl && spatialGesture) !forward else forward
 
         scope.launch {
             val r = if (actualForward) engine.next() else engine.previous()
@@ -1282,9 +1292,9 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             hideOverlay()
             return
         }
-        perform(app.prefs.zoneAction(row, col))
+        perform(app.prefs.zoneAction(row, col), spatialGesture = true)
     }
-    override fun onSwipePage(forward: Boolean) { turn(forward) }
+    override fun onSwipePage(forward: Boolean) { turn(forward, spatialGesture = true) }
     override fun onEdgeStart(side: Int) { edgeBase = if (side == 0) app.prefs.brightness else app.prefs.warmth }
 
     override fun onTwoFingerVertical(delta: Float) {
@@ -1594,7 +1604,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             val nextPageLabel = if (isCompactW) L10n.t("다음 페이지 ⏭", "Next Page ⏭") else L10n.t("다음 페이지 이어선택 ⏭", "Continue Next Page ⏭")
             val nextPageBtn = makeActionChip(nextPageLabel, emphasized = true) {
                 crossPageSelectionActive = true
-                turn(forward = true)
+                turn(forward = true, spatialGesture = false)
             }
             row1.addView(prevSentBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
             row1.addView(nextSentBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(4) })
@@ -1818,11 +1828,11 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
     // ---- actions -------------------------------------------------------------------------
 
-    private fun perform(a: ReaderAction) {
+    private fun perform(a: ReaderAction, spatialGesture: Boolean = false) {
         resetIdle()
         when (a) {
-            ReaderAction.NEXT -> turn(true)
-            ReaderAction.PREV -> turn(false)
+            ReaderAction.NEXT -> turn(true, spatialGesture = spatialGesture)
+            ReaderAction.PREV -> turn(false, spatialGesture = spatialGesture)
             ReaderAction.FULL_REFRESH -> {
                 if (strategy.kind != DisplayKind.LCD_OLED) {
                     pagesSincePurge = 0
@@ -2846,9 +2856,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
         val modeLabel = when (curMode) {
             "AUTO_CROP" -> L10n.t("자동 여백 제거 (추천)", "Auto Margin Crop (Recommended)")
+            "DOUBLE_PAGE_AUTO" -> L10n.t("2장 양면 자동 (가로·태블릿 2장 / 세로 1장)", "Auto 2-Page (Wide 2p / Portrait 1p)")
+            "DOUBLE_PAGE" -> L10n.t("항상 2장 양면 펼쳐보기 (만화/태블릿)", "Always 2-Page Spread (Manga / Tablet)")
             "HALF_SPLIT" -> L10n.t("상/하 2분할 확대 (6인치 E-Ink 추천)", "Half-Page Split (Top/Bottom)")
             "TWO_COLUMN" -> L10n.t("2단 논문 4분할 (좌상→좌하→우상→우하)", "2-Column Academic (4-Quadrant)")
-            "DOUBLE_PAGE" -> L10n.t("2장 양면 펼쳐보기 (만화/태블릿)", "2-Page Spread (Manga / Tablet)")
             else -> L10n.t("원본 페이지 맞춤", "Fit Full Page")
         }
         val dirLabel = if (curDir == "RTL") {
@@ -2878,16 +2889,18 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 0 -> {
                     listDialog(L10n.t("PDF 페이지 레이아웃 선택", "Select PDF Layout Mode"), listOf(
                         L10n.t("자동 여백 제거 (빈 여백 자동 크롭)", "Auto Margin Crop"),
-                        L10n.t("2장 양면 펼쳐보기 (만화 PDF · 태블릿/폴더블)", "2-Page Facing Spread (PDF Manga)"),
+                        L10n.t("2장 양면 자동 (가로·태블릿·폴더블 2장 / 세로 1장)", "Auto 2-Page Spread (Wide 2p / Portrait 1p)"),
+                        L10n.t("항상 2장 양면 펼쳐보기 (스캔 만화 PDF)", "Always 2-Page Facing Spread"),
                         L10n.t("상/하 2분할 확대 (작은 화면 최적화)", "Half-Page Split (Top / Bottom)"),
                         L10n.t("2단 논문 4분할 (학술지·교재용)", "2-Column Paper (4-Quadrant)"),
                         L10n.t("원본 페이지 전체 맞춤", "Fit Full Page")
                     )) { m ->
                         val next = when (m) {
                             0 -> "AUTO_CROP"
-                            1 -> "DOUBLE_PAGE"
-                            2 -> "HALF_SPLIT"
-                            3 -> "TWO_COLUMN"
+                            1 -> "DOUBLE_PAGE_AUTO"
+                            2 -> "DOUBLE_PAGE"
+                            3 -> "HALF_SPLIT"
+                            4 -> "TWO_COLUMN"
                             else -> "FIT_PAGE"
                         }
                         app.prefs.pdfLayoutMode = next

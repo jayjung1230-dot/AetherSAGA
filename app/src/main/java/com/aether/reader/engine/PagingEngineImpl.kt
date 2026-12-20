@@ -1274,6 +1274,8 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
 
     fun chapterTitle(i: Int): String = chapters.getOrNull(i)?.title ?: ""
     fun chapterText(i: Int): String = container?.chapterText(i) ?: ""
+    fun rawPageForChapter(i: Int): Int = container?.rawPageForChapter(i) ?: i
+    fun chapterForRawPage(rawPage: Int): Int = container?.chapterForRawPage(rawPage) ?: rawPage.coerceIn(0, (chapters.size - 1).coerceAtLeast(0))
 
     override suspend fun relayout(typography: TypographySpec, viewport: Viewport) {
         withContext(dispatcher) {
