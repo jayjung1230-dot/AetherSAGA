@@ -84,13 +84,10 @@ object GoogleDriveSyncHelper {
         }
     }
 
-    /** Launches SAF document creator so the user can pick/create a JSON sync file in Google Drive. */
+    /** Launches SAF document creator wrapped in DocumentPickerActivity so E-Ink devices keep the floating Back/Close bar. */
     fun launchCreateDriveSyncFile(activity: Activity) {
-        val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "application/json"
-            putExtra(Intent.EXTRA_TITLE, "AetherSAGA_ReadingSync.json")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        val intent = Intent(activity, com.aether.reader.app.DocumentPickerActivity::class.java).apply {
+            putExtra("EXTRA_MODE", "DRIVE_CREATE")
         }
         try {
             activity.startActivityForResult(intent, REQ_CREATE_DRIVE_FILE)
@@ -103,13 +100,10 @@ object GoogleDriveSyncHelper {
         }
     }
 
-    /** Launches SAF document picker so the user can select a Google Drive JSON file to 3-way merge. */
+    /** Launches SAF document picker wrapped in DocumentPickerActivity so E-Ink devices keep the floating Back/Close bar. */
     fun launchOpenDriveSyncFile(activity: Activity) {
-        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        val intent = Intent(activity, com.aether.reader.app.DocumentPickerActivity::class.java).apply {
+            putExtra("EXTRA_MODE", "DRIVE_OPEN")
         }
         try {
             activity.startActivityForResult(intent, REQ_OPEN_DRIVE_FILE)

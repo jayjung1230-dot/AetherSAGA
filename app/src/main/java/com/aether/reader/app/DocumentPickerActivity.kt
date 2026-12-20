@@ -95,22 +95,46 @@ class DocumentPickerActivity : Activity() {
             FloatingNavManager.startSession(this)
         }
 
-        val requestMimeTypes = if (mode == "FONT") {
-            arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")
-        } else {
-            arrayOf(
-                "application/epub+zip", "text/plain", "text/markdown", "text/html", "application/pdf",
-                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                "application/vnd.oasis.opendocument.text",
-                "application/x-cbz", "application/zip", "application/octet-stream"
-            )
-        }
-        val safIntent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-            addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
-            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-            putExtra(Intent.EXTRA_MIME_TYPES, requestMimeTypes)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+        val safIntent = when (mode) {
+            "DRIVE_CREATE" -> Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, "AetherSAGA_ReadingSync.json")
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                )
+            }
+            "DRIVE_OPEN" -> Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/json", "text/plain", "application/octet-stream"))
+                addFlags(
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                        Intent.FLAG_GRANT_WRITE_URI_PERMISSION or
+                        Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION
+                )
+            }
+            else -> {
+                val requestMimeTypes = if (mode == "FONT") {
+                    arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")
+                } else {
+                    arrayOf(
+                        "application/epub+zip", "text/plain", "text/markdown", "text/html", "application/pdf",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.oasis.opendocument.text",
+                        "application/x-cbz", "application/zip", "application/octet-stream"
+                    )
+                }
+                Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "*/*"
+                    putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                    putExtra(Intent.EXTRA_MIME_TYPES, requestMimeTypes)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                }
+            }
         }
         try {
             safLaunched = true
@@ -145,11 +169,20 @@ class DocumentPickerActivity : Activity() {
                 safLaunched = false
                 FloatingNavManager.stopSession()
                 data?.let { intent ->
-                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
+                    val permFlags = if (mode == "DRIVE_CREATE" || mode == "DRIVE_OPEN") {
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                    } else {
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION
+                    }
+                    intent.addFlags(permFlags or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
                     intent.data?.let { uri ->
                         try {
-                            contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        } catch (_: Throwable) {}
+                            contentResolver.takePersistableUriPermission(uri, permFlags)
+                        } catch (_: Throwable) {
+                            try {
+                                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            } catch (_: Throwable) {}
+                        }
                     }
                     intent.clipData?.let { clip ->
                         for (i in 0 until clip.itemCount) {

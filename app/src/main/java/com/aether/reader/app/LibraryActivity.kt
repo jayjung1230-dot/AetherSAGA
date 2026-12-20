@@ -2202,6 +2202,7 @@ class LibraryActivity : Activity() {
         val gdriveRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val gdriveLinkBtn = pillButton(L10n.t("☁ 드라이브 파일 지정", "☁ Link Drive File"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
+            showSystemNavigationBar()
             com.aether.reader.features.sync.GoogleDriveSyncHelper.launchCreateDriveSyncFile(this@LibraryActivity)
         }
         val gdriveIntervalBtn = pillButton(
@@ -2250,6 +2251,7 @@ class LibraryActivity : Activity() {
         }
         val gdriveImportBtn = pillButton(L10n.t("⬇ 드라이브 병합 불러오기", "⬇ Import & Merge"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
+            showSystemNavigationBar()
             com.aether.reader.features.sync.GoogleDriveSyncHelper.launchOpenDriveSyncFile(this@LibraryActivity)
         }
         gdriveRow2.addView(gdriveSaveNowBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
