@@ -2235,18 +2235,44 @@ class LibraryActivity : Activity() {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(6), 0, 0)
         }
-        val gdriveSaveNowBtn = pillButton(L10n.t("⬆ 지금 저장/공유", "⬆ Save / Share Now"), inkCol, btnBg, btnBorder) {
+        val gdriveSaveNowBtn = pillButton(
+            if (p.gdriveAutoSaveMinutes <= 0) L10n.t("💾 수동 저장 (드라이브)", "💾 Manual Save (Drive)")
+            else L10n.t("⬆ 지금 즉시 저장", "⬆ Save Now"),
+            inkCol, btnBg, btnBorder
+        ) {
             dlg.dismiss()
-            scope.launch {
-                if (p.gdriveSyncUri.isNotBlank()) {
+            if (p.gdriveSyncUri.isNotBlank()) {
+                scope.launch {
                     val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
                     if (ok) {
-                        toast(L10n.t("☁ 구글 드라이브 파일에 독서 정보를 저장했습니다.", "☁ Saved reading info to Google Drive file."))
-                        return@launch
+                        toast(L10n.t("☁ 구글 드라이브 파일에 수동 저장을 완료했습니다.", "☁ Manually saved reading info to Google Drive."))
+                    } else {
+                        val shared = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
+                        if (!shared) toast(L10n.t("구글 드라이브 저장에 실패했습니다.", "Failed to save to Google Drive."))
                     }
                 }
-                val shared = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
-                if (!shared) toast(L10n.t("구글 드라이브 공유를 열 수 없습니다.", "Could not open Google Drive share."))
+            } else {
+                val optDirectApp = L10n.t("☁ 구글 드라이브 앱으로 수동 저장/공유", "☁ Manual Save / Share via Google Drive App")
+                val optPickFile = L10n.t("📁 구글 드라이브 저장 파일 지정 후 저장", "📁 Pick Google Drive File & Save")
+                val optLocalJson = L10n.t("💾 기기 Documents 폴더에 수동 저장 (.json)", "💾 Manual Save to Device Documents (.json)")
+                val optCancel = L10n.t("취소", "Cancel")
+                val opts = listOf(optDirectApp, optPickFile, optLocalJson, optCancel)
+                listDialog(L10n.t("💾 독서 정보 수동 저장 방법 선택", "💾 Manual Save Options"), opts, onBack = { settingsMenu() }) { idx ->
+                    when (opts[idx]) {
+                        optDirectApp -> scope.launch {
+                            val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
+                            if (!ok) toast(L10n.t("구글 드라이브 공유를 열 수 없습니다.", "Could not open Google Drive share."))
+                        }
+                        optPickFile -> {
+                            showSystemNavigationBar()
+                            com.aether.reader.features.sync.GoogleDriveSyncHelper.launchCreateDriveSyncFile(this@LibraryActivity)
+                        }
+                        optLocalJson -> scope.launch {
+                            val f = backupManager.createBackup()
+                            Toast.makeText(this@LibraryActivity, L10n.t("수동 저장 완료:\n${f.path}", "Manual save complete:\n${f.path}"), Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
             }
         }
         val gdriveImportBtn = pillButton(L10n.t("⬇ 드라이브 병합 불러오기", "⬇ Import & Merge"), inkCol, btnBg, btnBorder) {

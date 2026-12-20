@@ -60,16 +60,28 @@ class DocumentPickerActivity : Activity() {
 
     private fun showEnableButtonDialog() {
         val a = application as? App
-        promptDialog = AlertDialog.Builder(this)
-            .setTitle("탐색기 뒤로가기 버튼 안내")
-            .setMessage(
-                "안드로이드 시스템 탐색기 화면은 보안 정책상 일반 앱의 플로팅 버튼을 숨깁니다.\n\n" +
+        val msgContainer = android.widget.ScrollView(this).apply {
+            isFillViewport = true
+        }
+        val msgTv = android.widget.TextView(this).apply {
+            text = "안드로이드 시스템 탐색기 화면은 보안 정책상 일반 앱의 플로팅 버튼을 숨깁니다.\n\n" +
                 "탐색기 화면 위에 [◀ 뒤로] / [✕ 탐색기 닫기] 버튼을 지속적으로 유지하려면 " +
                 "접근성 설정에서 'Aether SAGA 뒤로가기 버튼'을 켜주세요.\n\n" +
                 "• [접근성 설정 열기]: 권한을 켠 후 뒤로 돌아오면 플로팅 버튼과 함께 열립니다.\n" +
                 "• [버튼 없이 열기]: 이번 한 번만 플로팅 버튼 없이 탐색기를 엽니다.\n" +
                 "• [플로팅 버튼 끄기]: 항상 기본 제스처/소프트키로 사용합니다."
-            )
+            setPtSize(8.2f)
+            setTextColor(ReaderTheme.EINK_INK)
+            gravity = android.view.Gravity.START
+            textAlignment = android.view.View.TEXT_ALIGNMENT_VIEW_START
+            setLineSpacing(dp(3).toFloat(), 1.25f)
+            setPadding(dp(22), dp(14), dp(22), dp(10))
+        }
+        msgContainer.addView(msgTv)
+
+        promptDialog = AlertDialog.Builder(this)
+            .setTitle("탐색기 뒤로가기 버튼 안내")
+            .setView(msgContainer)
             .setPositiveButton("접근성 설정 열기") { _, _ ->
                 try {
                     startActivityForResult(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), REQ_A11Y)
@@ -86,7 +98,8 @@ class DocumentPickerActivity : Activity() {
                 launchSafPicker(enableFloatingNav = false)
             }
             .setCancelable(false)
-            .show()
+            .create()
+        promptDialog?.showWithOptimalWidth(this)
     }
 
     private fun launchSafPicker(enableFloatingNav: Boolean = true) {
