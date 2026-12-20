@@ -173,6 +173,7 @@ object ImageZoomDialog {
 
         dialog.setContentView(root)
         dialog.window?.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+        dialog.setOnDismissListener { zoomView.releaseRotatedCopy() }
         dialog.show()
     }
 
@@ -216,6 +217,14 @@ object ImageZoomDialog {
         }
 
         fun currentOrientedBitmap(): Bitmap = activeBitmap
+
+        fun releaseRotatedCopy() {
+            if (activeBitmap !== baseBitmap && !activeBitmap.isRecycled) {
+                setImageDrawable(null)
+                activeBitmap.recycle()
+                activeBitmap = baseBitmap
+            }
+        }
 
         override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
             super.onSizeChanged(w, h, oldw, oldh)

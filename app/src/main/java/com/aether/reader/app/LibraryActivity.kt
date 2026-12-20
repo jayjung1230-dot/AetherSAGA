@@ -688,10 +688,10 @@ class LibraryActivity : Activity() {
                 val uris = files.map { Uri.fromFile(it) }
                 summaryText.text = L10n.t("${files.size}권의 도서 추가 중...", "Importing ${files.size} books...")
                 scope.launch {
-                    val count = fileImporter.importUris(uris) { c ->
+                    val res = fileImporter.importUrisWithReport(uris) { c ->
                         runOnUiThread { summaryText.text = L10n.t("책장에 추가 중... $c/${files.size}권", "Adding to library... $c/${files.size}") }
                     }
-                    Toast.makeText(this@LibraryActivity, L10n.t("${count}권의 도서가 책장에 추가되었습니다.", "${count} books added to library."), Toast.LENGTH_SHORT).show()
+                    showImportResultFeedback(res)
                     updateList()
                 }
             },
@@ -757,11 +757,45 @@ class LibraryActivity : Activity() {
             if (uris.isNotEmpty()) {
                 summaryText.text = L10n.t("${uris.size}권의 도서 추가 중...", "Importing ${uris.size} books...")
                 scope.launch {
-                    val count = fileImporter.importUris(uris) { c ->
+                    val res = fileImporter.importUrisWithReport(uris) { c ->
                         runOnUiThread { summaryText.text = L10n.t("책장에 추가 중... $c 권", "Adding to library... $c books") }
                     }
-                    Toast.makeText(this@LibraryActivity, L10n.t("${count}권의 도서가 책장에 추가되었습니다.", "${count} books added to library."), Toast.LENGTH_SHORT).show()
+                    showImportResultFeedback(res)
                     updateList()
+                }
+            }
+        } else if (requestCode == com.aether.reader.features.sync.GoogleDriveSyncHelper.REQ_CREATE_DRIVE_FILE && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            val name = com.aether.reader.features.sync.GoogleDriveSyncHelper.persistUri(this, app.prefs, uri)
+            scope.launch {
+                val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
+                com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(app)
+                val msg = if (ok) {
+                    L10n.t("☁ 구글 드라이브 파일 연결 및 저장 완료: $name", "☁ Linked & saved to Google Drive: $name")
+                } else {
+                    L10n.t("파일은 연결되었으나 초기 저장에 실패했습니다.", "File linked, but initial save failed.")
+                }
+                Toast.makeText(this@LibraryActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        } else if (requestCode == com.aether.reader.features.sync.GoogleDriveSyncHelper.REQ_OPEN_DRIVE_FILE && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            val name = if (app.prefs.gdriveSyncUri.isBlank()) {
+                com.aether.reader.features.sync.GoogleDriveSyncHelper.persistUri(this, app.prefs, uri)
+            } else {
+                app.prefs.gdriveSyncDisplayName.ifBlank { "Google Drive" }
+            }
+            scope.launch {
+                val summary = com.aether.reader.features.sync.GoogleDriveSyncHelper.importAndMergeFromUri(app, uri)
+                com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(app)
+                if (summary != null) {
+                    val msg = L10n.t(
+                        "☁ 드라이브 병합 완료 ($name)\n• 진행률 갱신 ${summary.booksUpdated}권 · 하이라이트 +${summary.highlightsAdded}건 · 완독 +${summary.completedAdded}권",
+                        "☁ Drive merge complete ($name)\n• Books updated: ${summary.booksUpdated}, Highlights +${summary.highlightsAdded}, Completed +${summary.completedAdded}"
+                    )
+                    Toast.makeText(this@LibraryActivity, msg, Toast.LENGTH_LONG).show()
+                    updateList()
+                } else {
+                    Toast.makeText(this@LibraryActivity, L10n.t("선택한 파일에서 독서 정보를 불러오지 못했습니다.", "Failed to load reading info from selected file."), Toast.LENGTH_LONG).show()
                 }
             }
         } else if (requestCode == 901 && resultCode == RESULT_OK && data != null) {
@@ -1022,56 +1056,78 @@ class LibraryActivity : Activity() {
         }
     }
 
+    private fun showImportResultFeedback(res: FileImportManager.ImportResult) {
+        val dupCount = res.duplicateTitles.size
+        if (dupCount == 0) {
+            Toast.makeText(
+                this,
+                L10n.t("${res.importedCount}권의 도서가 책장에 추가되었습니다.", "${res.importedCount} books added to library."),
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        val preview = res.duplicateTitles.take(3).joinToString(", ") { "《$it》" }
+        val extra = if (dupCount > 3) L10n.t(" 외 ${dupCount - 3}권", " and ${dupCount - 3} more") else ""
+        val msg = if (res.importedCount == 0) {
+            L10n.t(
+                "이미 서재에 등록된 중복 도서입니다.\n\n• 중복 도서 (${dupCount}권): $preview$extra",
+                "Already in your library (duplicate skipped).\n\n• Duplicates ($dupCount): $preview$extra"
+            )
+        } else {
+            L10n.t(
+                "신규 ${res.importedCount}권이 추가되었습니다.\n이미 서재에 있는 중복 도서 ${dupCount}권은 제외되었습니다.\n\n• 중복: $preview$extra",
+                "Added ${res.importedCount} new book(s).\nSkipped $dupCount duplicate(s) already in library:\n\n$preview$extra"
+            )
+        }
+        AlertDialog.Builder(this)
+            .setTitle(L10n.t("📚 중복 도서 안내", "📚 Duplicate Book Notice"))
+            .setMessage(msg)
+            .setPositiveButton(L10n.t("확인", "OK"), null)
+            .create()
+            .showWithOptimalWidth(this)
+    }
+
     private fun confirmDeleteBookWithHighlightOption(b: BookEntity) {
         scope.launch {
             val hlList = withContext(Dispatchers.IO) {
                 val list = app.db.highlights().forBook(b.path)
-                if (list.isNotEmpty()) list else app.db.highlights().forBook("file://${b.path}")
+                val legacy = app.db.highlights().forBook("file://${b.path}")
+                if (legacy.isEmpty()) list else (list + legacy).distinctBy { it.id }
             }
-            if (hlList.isNotEmpty()) {
-                AlertDialog.Builder(this@LibraryActivity)
-                    .setTitle(L10n.t("책장에서 제거 및 하이라이트 보관", "Remove from Library & Keep Highlights"))
-                    .setMessage(L10n.t(
-                        "'${b.title}' 도서를 책장에서 제거하시겠습니까?\n(기기의 원본 파일은 삭제되지 않습니다)\n\n이 책에 작성된 하이라이트/독서 메모(${hlList.size}건)를 삭제 후에도 책 정보와 함께 보관하시겠습니까?",
-                        "Remove '${b.title}' from library?\n(Original file on device will not be deleted)\n\nKeep highlights and notes (${hlList.size}) in archive after removal?"
-                    ))
-                    .setPositiveButton(L10n.t("하이라이트 보관 및 책 제거", "Keep Highlights & Remove")) { _, _ ->
-                        scope.launch(Dispatchers.IO) {
-                            app.db.highlights().updateBookMeta(b.path, b.title, b.author)
-                            app.db.books().delete(b.path)
-                            app.prefs.setBookShelf(b.path, "")
-                            withContext(Dispatchers.Main) {
-                                toast(L10n.t("'${b.title}'의 하이라이트(${hlList.size}건)를 보관하고 책장에서 제거했습니다.", "'${b.title}' removed from library. Highlights (${hlList.size}) archived."))
-                            }
-                        }
-                    }
-                    .setNegativeButton(L10n.t("하이라이트도 함께 삭제", "Delete Highlights Too")) { _, _ ->
-                        scope.launch(Dispatchers.IO) {
-                            app.db.highlights().deleteForBook(b.path)
-                            app.db.books().delete(b.path)
-                            app.prefs.setBookShelf(b.path, "")
-                            withContext(Dispatchers.Main) {
-                                toast(L10n.t("'${b.title}' 도서 및 하이라이트를 삭제했습니다.", "'${b.title}' and highlights deleted."))
-                            }
-                        }
-                    }
-                    .setNeutralButton(L10n.t("취소", "Cancel"), null)
-                    .create()
-                    .showWithOptimalWidth(this@LibraryActivity)
+            val msg = if (hlList.isNotEmpty()) {
+                L10n.t(
+                    "'${b.title}' 도서를 책장에서 제거하시겠습니까?\n(기기의 원본 파일은 삭제되지 않습니다)\n\n✓ 이 책의 하이라이트와 독서 메모(${hlList.size}건)는 사라지지 않고 '독서 기록 보관함'에 영구 보관됩니다.",
+                    "Remove '${b.title}' from library?\n(Original file on device will not be deleted)\n\n✓ All ${hlList.size} highlights & notes will be permanently preserved in your Reading Notes archive."
+                )
             } else {
-                AlertDialog.Builder(this@LibraryActivity)
-                    .setTitle(L10n.t("책장에서 제거", "Remove from Library"))
-                    .setMessage(L10n.t("'${b.title}' 도서를 책장에서 제거하시겠습니까?\n(기기의 원본 파일은 삭제되지 않습니다)", "Remove '${b.title}' from library?\n(Original file on device will not be deleted)"))
-                    .setPositiveButton(L10n.t("제거", "Remove")) { _, _ ->
-                        scope.launch(Dispatchers.IO) {
-                            app.db.books().delete(b.path)
-                            app.prefs.setBookShelf(b.path, "")
+                L10n.t(
+                    "'${b.title}' 도서를 책장에서 제거하시겠습니까?\n(기기의 원본 파일은 삭제되지 않습니다)",
+                    "Remove '${b.title}' from library?\n(Original file on device will not be deleted)"
+                )
+            }
+            AlertDialog.Builder(this@LibraryActivity)
+                .setTitle(L10n.t("책장에서 제거", "Remove from Library"))
+                .setMessage(msg)
+                .setPositiveButton(L10n.t("제거 (하이라이트 영구 보관)", "Remove (Keep Highlights)")) { _, _ ->
+                    scope.launch(Dispatchers.IO) {
+                        app.db.highlights().updateBookMeta(b.path, b.title, b.author)
+                        app.db.highlights().updateBookMeta("file://${b.path}", b.title, b.author)
+                        app.db.books().delete(b.path)
+                        app.prefs.setBookShelf(b.path, "")
+                        app.prefs.setBookTags(b.path, emptyList())
+                        withContext(Dispatchers.Main) {
+                            val toastMsg = if (hlList.isNotEmpty()) {
+                                L10n.t("'${b.title}'을(를) 제거했습니다. 하이라이트 ${hlList.size}건은 안전하게 보관됩니다.", "'${b.title}' removed. ${hlList.size} highlights preserved.")
+                            } else {
+                                L10n.t("'${b.title}'을(를) 책장에서 제거했습니다.", "'${b.title}' removed from library.")
+                            }
+                            toast(toastMsg)
                         }
                     }
-                    .setNegativeButton(L10n.t("취소", "Cancel"), null)
-                    .create()
-                    .showWithOptimalWidth(this@LibraryActivity)
-            }
+                }
+                .setNegativeButton(L10n.t("취소", "Cancel"), null)
+                .create()
+                .showWithOptimalWidth(this@LibraryActivity)
         }
     }
 
@@ -1353,41 +1409,29 @@ class LibraryActivity : Activity() {
         }
 
         AlertDialog.Builder(this)
-            .setTitle(L10n.t("선택 도서 삭제 (${targets.size}권)", "Delete Selected Books (${targets.size})"))
-            .setMessage(L10n.t("선택한 ${targets.size}권의 도서를 책장에서 삭제하시겠습니까?\n\n(참고: 기기의 원본 저장소 파일은 안전하게 유지됩니다)", "Remove ${targets.size} selected books from library?\n\n(Note: Original storage files on device will remain safe)"))
-            .setPositiveButton(L10n.t("하이라이트 보관 후 삭제", "Keep Highlights & Remove")) { _, _ ->
+            .setTitle(L10n.t("선택 도서 제거 (${targets.size}권)", "Remove Selected Books (${targets.size})"))
+            .setMessage(L10n.t(
+                "선택한 ${targets.size}권의 도서를 책장에서 제거하시겠습니까?\n\n✓ 기기의 원본 파일과 작성한 모든 하이라이트·독서 메모는 삭제되지 않고 영구 보관됩니다.",
+                "Remove ${targets.size} selected books from library?\n\n✓ Original files and all highlights/notes are permanently preserved."
+            ))
+            .setPositiveButton(L10n.t("제거 (하이라이트 영구 보관)", "Remove (Keep Highlights)")) { _, _ ->
                 val count = targets.size
                 scope.launch {
                     withContext(Dispatchers.IO) {
                         for (b in targets) {
                             app.db.highlights().updateBookMeta(b.path, b.title, b.author)
+                            app.db.highlights().updateBookMeta("file://${b.path}", b.title, b.author)
                             app.db.books().delete(b.path)
                             app.prefs.setBookShelf(b.path, "")
+                            app.prefs.setBookTags(b.path, emptyList())
                         }
                     }
                     exitSelectMode()
                     updateList()
-                    toast(L10n.t("${count}권의 도서를 책장에서 삭제하고 하이라이트는 안전하게 보관했습니다.", "${count} books removed from library. Highlights archived."))
+                    toast(L10n.t("${count}권의 도서를 책장에서 제거하고 모든 하이라이트를 안전하게 보관했습니다.", "${count} books removed. All highlights preserved."))
                 }
             }
-            .setNegativeButton(L10n.t("하이라이트도 함께 삭제", "Delete Highlights Too")) { _, _ ->
-                val count = targets.size
-                scope.launch {
-                    withContext(Dispatchers.IO) {
-                        for (b in targets) {
-                            try {
-                                app.db.highlights().deleteForBook(b.path)
-                            } catch (_: Throwable) {}
-                            app.db.books().delete(b.path)
-                            app.prefs.setBookShelf(b.path, "")
-                        }
-                    }
-                    exitSelectMode()
-                    updateList()
-                    toast(L10n.t("${count}권의 도서 및 하이라이트를 삭제했습니다.", "${count} books and highlights deleted."))
-                }
-            }
-            .setNeutralButton(L10n.t("취소", "Cancel"), null)
+            .setNegativeButton(L10n.t("취소", "Cancel"), null)
             .create()
             .showWithOptimalWidth(this)
     }
@@ -2141,6 +2185,78 @@ class LibraryActivity : Activity() {
         }
 
         // 3. 백업 및 서재 관리 카드
+        box.addView(secHeader(L10n.t("☁ 구글 드라이브 독서 정보 공유 · 자동 저장", "☁ Google Drive Reading Sync & Auto-Save")))
+        val gdriveCard = makeCard()
+        val gdriveLinked = p.gdriveSyncUri.isNotBlank()
+        val gdriveStatusTv = TextView(this).apply {
+            val fileDesc = if (gdriveLinked) p.gdriveSyncDisplayName.ifBlank { "AetherSAGA_ReadingSync.json" }
+                else L10n.t("연결된 파일 없음 (드라이브 파일 지정 시 자동 저장 가능)", "Not linked (link a Drive file for auto-save)")
+            val intervalDesc = com.aether.reader.features.sync.GoogleDriveSyncHelper.formatIntervalLabel(p.gdriveAutoSaveMinutes)
+            text = L10n.t("• 대상 파일: $fileDesc\n• 자동 저장: $intervalDesc", "• Target: $fileDesc\n• Schedule: $intervalDesc")
+            setPtSize(7.6f)
+            setTextColor(mutedCol)
+            setPadding(0, 0, 0, dp(8))
+        }
+        gdriveCard.addView(gdriveStatusTv)
+
+        val gdriveRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val gdriveLinkBtn = pillButton(L10n.t("☁ 드라이브 파일 지정", "☁ Link Drive File"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            com.aether.reader.features.sync.GoogleDriveSyncHelper.launchCreateDriveSyncFile(this@LibraryActivity)
+        }
+        val gdriveIntervalBtn = pillButton(
+            L10n.t("⏱ 자동 저장 (${if (p.gdriveAutoSaveMinutes > 0) "${p.gdriveAutoSaveMinutes}분" else "끄기"})", "⏱ Interval (${if (p.gdriveAutoSaveMinutes > 0) "${p.gdriveAutoSaveMinutes}m" else "Off"})"),
+            inkCol, btnBg, btnBorder
+        ) {
+            dlg.dismiss()
+            val intervals = com.aether.reader.features.sync.GoogleDriveSyncHelper.AUTO_SAVE_INTERVAL_OPTIONS
+            val labels = intervals.map { m ->
+                val mark = if (m == p.gdriveAutoSaveMinutes) "✓ " else ""
+                mark + com.aether.reader.features.sync.GoogleDriveSyncHelper.formatIntervalLabel(m)
+            }
+            listDialog(L10n.t("⏱ 구글 드라이브 자동 저장 간격", "⏱ Auto-Save Interval"), labels, onBack = { settingsMenu() }) { idx ->
+                val chosen = intervals[idx]
+                p.gdriveAutoSaveMinutes = chosen
+                com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(app)
+                if (chosen > 0 && p.gdriveSyncUri.isBlank()) {
+                    toast(L10n.t("${chosen}분 자동 저장이 설정되었습니다. 먼저 '드라이브 파일 지정'을 눌러 저장 위치를 선택해 주세요.", "Auto-save set to ${chosen}m. Please tap 'Link Drive File' to pick the Google Drive file."))
+                } else {
+                    toast(com.aether.reader.features.sync.GoogleDriveSyncHelper.formatIntervalLabel(chosen))
+                }
+                settingsMenu()
+            }
+        }
+        gdriveRow1.addView(gdriveLinkBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        gdriveRow1.addView(gdriveIntervalBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        gdriveCard.addView(gdriveRow1)
+
+        val gdriveRow2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
+        }
+        val gdriveSaveNowBtn = pillButton(L10n.t("⬆ 지금 저장/공유", "⬆ Save / Share Now"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            scope.launch {
+                if (p.gdriveSyncUri.isNotBlank()) {
+                    val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
+                    if (ok) {
+                        toast(L10n.t("☁ 구글 드라이브 파일에 독서 정보를 저장했습니다.", "☁ Saved reading info to Google Drive file."))
+                        return@launch
+                    }
+                }
+                val shared = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
+                if (!shared) toast(L10n.t("구글 드라이브 공유를 열 수 없습니다.", "Could not open Google Drive share."))
+            }
+        }
+        val gdriveImportBtn = pillButton(L10n.t("⬇ 드라이브 병합 불러오기", "⬇ Import & Merge"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            com.aether.reader.features.sync.GoogleDriveSyncHelper.launchOpenDriveSyncFile(this@LibraryActivity)
+        }
+        gdriveRow2.addView(gdriveSaveNowBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        gdriveRow2.addView(gdriveImportBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        gdriveCard.addView(gdriveRow2)
+        box.addView(gdriveCard)
+
         box.addView(secHeader(L10n.t("데이터 백업 및 서재 관리", "Data Backup & Library Management")))
         val dataCard = makeCard()
         val backupRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }

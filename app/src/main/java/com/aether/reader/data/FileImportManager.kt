@@ -19,9 +19,29 @@ class FileImportManager(
     private val db: AppDatabase,
     private val coverCache: CoverCache
 ) {
-    suspend fun importUris(uris: List<Uri>, onProgress: (count: Int) -> Unit): Int = withContext(Dispatchers.IO) {
+    data class ImportResult(
+        val importedCount: Int,
+        val duplicateTitles: List<String>
+    )
+
+    suspend fun importUris(uris: List<Uri>, onProgress: (count: Int) -> Unit): Int =
+        importUrisWithReport(uris, onProgress).importedCount
+
+    suspend fun importUrisWithReport(uris: List<Uri>, onProgress: (count: Int) -> Unit): ImportResult = withContext(Dispatchers.IO) {
         var imported = 0
+        val duplicates = mutableListOf<String>()
         val resolver = context.contentResolver
+
+        val existingBooks = db.books().all()
+        val existingPaths = existingBooks.map { Containers.normalizePath(it.path) }.toHashSet()
+        val existingTitleSize = existingBooks
+            .filter { it.sizeBytes > 0L && it.title.isNotBlank() }
+            .map { "${it.title.trim().lowercase()}|${it.sizeBytes}" }
+            .toHashSet()
+        val existingFileNameSize = existingBooks
+            .filter { it.sizeBytes > 0L }
+            .map { "${java.io.File(it.path).name.lowercase()}|${it.sizeBytes}" }
+            .toHashSet()
 
         for (uri in uris) {
             try {
@@ -65,6 +85,7 @@ class FileImportManager(
 
                 // If content:// URI from SAF, persist to internal filesDir/books/ immediately while permission is fresh
                 var persistentPath = pathString
+                var createdNewPermFile: java.io.File? = null
                 if (isContent) {
                     try {
                         val booksDir = java.io.File(context.filesDir, "books").apply { mkdirs() }
@@ -84,6 +105,7 @@ class FileImportManager(
                                         tmpFile.copyTo(permFile, overwrite = true)
                                         tmpFile.delete()
                                     }
+                                    createdNewPermFile = permFile
                                 } else {
                                     tmpFile.delete()
                                 }
@@ -121,29 +143,41 @@ class FileImportManager(
                     }
                 } catch (_: Throwable) {}
 
-                val existing = db.books().get(persistentPath)
-                val mergedTitle = title.ifBlank { existing?.title ?: "" }
-                val mergedAuthor = author.ifBlank { existing?.author ?: "" }
-                val mergedCover = coverPath ?: existing?.coverPath
+                val normPersistent = Containers.normalizePath(persistentPath)
+                val titleSizeKey = if (fileSize > 0L && title.isNotBlank()) "${title.trim().lowercase()}|$fileSize" else ""
+                val fileNameSizeKey = if (fileSize > 0L && fileName.isNotBlank()) "${fileName.trim().lowercase()}|$fileSize" else ""
+                val isDuplicate = existingPaths.contains(normPersistent) ||
+                    existingPaths.contains(pathString) ||
+                    (titleSizeKey.isNotEmpty() && existingTitleSize.contains(titleSizeKey)) ||
+                    (fileNameSizeKey.isNotEmpty() && existingFileNameSize.contains(fileNameSizeKey))
+
+                if (isDuplicate) {
+                    try { createdNewPermFile?.delete() } catch (_: Throwable) {}
+                    duplicates.add(title.ifBlank { fileName })
+                    continue
+                }
 
                 val entity = BookEntity(
                     path = persistentPath,
-                    title = mergedTitle,
-                    author = mergedAuthor,
+                    title = title,
+                    author = author,
                     format = fmt.name,
                     sizeBytes = fileSize,
                     addedAt = System.currentTimeMillis(),
-                    coverPath = mergedCover
+                    coverPath = coverPath
                 )
 
                 db.books().insertAll(listOf(entity))
-                if (mergedCover != null || mergedAuthor.isNotBlank() || mergedTitle.isNotBlank()) {
-                    db.books().updateMeta(persistentPath, mergedTitle, mergedAuthor, mergedCover)
+                if (coverPath != null || author.isNotBlank() || title.isNotBlank()) {
+                    db.books().updateMeta(persistentPath, title, author, coverPath)
                 }
+                existingPaths.add(normPersistent)
+                if (titleSizeKey.isNotEmpty()) existingTitleSize.add(titleSizeKey)
+                if (fileNameSizeKey.isNotEmpty()) existingFileNameSize.add(fileNameSizeKey)
                 imported++
                 onProgress(imported)
             } catch (_: Exception) {}
         }
-        imported
+        ImportResult(imported, duplicates)
     }
 }

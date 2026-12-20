@@ -143,7 +143,7 @@ object LibraryOrganizerDialog {
             setPadding(activity.dp(12), activity.dp(10), activity.dp(12), activity.dp(10))
         }
 
-        if (allTags.isEmpty()) {
+        if (allTags.isEmpty() && activeTag.isBlank()) {
             tagCard.addView(TextView(activity).apply {
                 text = L10n.t(
                     "등록된 태그가 없습니다. 도서를 길게 누르거나 상단 '선택' 모드에서 여러 권에 #태그를 일괄 지정해 보세요.",

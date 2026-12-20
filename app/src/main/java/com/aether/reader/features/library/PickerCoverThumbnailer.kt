@@ -217,6 +217,30 @@ object PickerCoverThumbnailer {
         }
     }
 
+    private fun naturalCompare(a: String, b: String): Int {
+        var ia = 0
+        var ib = 0
+        val la = a.length
+        val lb = b.length
+        while (ia < la && ib < lb) {
+            val ca = a[ia]
+            val cb = b[ib]
+            if (ca.isDigit() && cb.isDigit()) {
+                var na = 0L
+                while (ia < la && a[ia].isDigit()) { na = na * 10 + (a[ia++] - '0') }
+                var nb = 0L
+                while (ib < lb && b[ib].isDigit()) { nb = nb * 10 + (b[ib++] - '0') }
+                if (na != nb) return na.compareTo(nb)
+            } else {
+                val diff = ca.lowercaseChar().compareTo(cb.lowercaseChar())
+                if (diff != 0) return diff
+                ia++
+                ib++
+            }
+        }
+        return la - lb
+    }
+
     private fun extractArchiveFirstImage(file: File): Bitmap? {
         ZipFile(file).use { zip ->
             val firstImg = zip.entries().toList()
@@ -225,7 +249,7 @@ object PickerCoverThumbnailer {
                         !e.name.lowercase(Locale.ROOT).startsWith("__macosx/") &&
                         imageExts.any { ext -> e.name.lowercase(Locale.ROOT).endsWith(".$ext") }
                 }
-                .minByOrNull { it.name.lowercase(Locale.ROOT) }
+                .minWithOrNull { a, b -> naturalCompare(a.name, b.name) }
                 ?: return null
             return decodeSubsampled(readCapped(zip, firstImg))
         }

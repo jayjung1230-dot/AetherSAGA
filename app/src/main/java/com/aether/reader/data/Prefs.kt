@@ -525,4 +525,10 @@ class Prefs(ctx: Context) {
         val list = getOpdsCatalogs().filterNot { it.url.equals(url, ignoreCase = true) }
         saveOpdsCatalogs(list)
     }
+
+    // ── Google Drive SAF Sync & Periodic Auto-Save (5 / 10 / 15 / 30 min) ──
+    var gdriveSyncUri by str("gdriveSyncUri_v1", "")
+    var gdriveSyncDisplayName by str("gdriveSyncDisplayName_v1", "")
+    var gdriveAutoSaveMinutes by int("gdriveAutoSaveMinutes_v1", 0) // 0 = off, 5, 10, 15, 30
+    var gdriveLastSavedAt by long("gdriveLastSavedAt_v1", 0L)
 }

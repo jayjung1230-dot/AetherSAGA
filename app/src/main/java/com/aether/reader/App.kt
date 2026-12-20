@@ -72,6 +72,7 @@ class App : Application() {
         covers = CoverCache(this)
         sync = ExportSync(this, prefs, db)
         sync.registerNetworkTrigger()
+        com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(this)
         hardware = HardwareProfileManager(this, profiles)
 
         val defaultHandler = Thread.getDefaultUncaughtExceptionHandler()

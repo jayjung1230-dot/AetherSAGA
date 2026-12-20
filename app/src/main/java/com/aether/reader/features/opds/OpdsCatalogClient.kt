@@ -253,7 +253,7 @@ object OpdsCatalogClient {
                 }
                 out.toByteArray()
             }
-            val xml = String(bytes, Charsets.UTF_8)
+            val xml = String(bytes, Charsets.UTF_8).trimStart('\uFEFF')
             return OpdsFeedParser.parse(xml, conn.url.toString())
         } finally {
             conn.disconnect()

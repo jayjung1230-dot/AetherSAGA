@@ -4974,7 +4974,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         stopAutoPageTurn()
         handler.removeCallbacks(pomodoroRunnable)
         if (opened) saveProgress()
-        if (::app.isInitialized) app.flushReadingStatsImmediate()
+        if (::app.isInitialized) {
+            app.flushReadingStatsImmediate()
+            com.aether.reader.features.sync.GoogleDriveSyncHelper.triggerAutoSaveIfDue(app)
+        }
         if (::tts.isInitialized) pauseTts()
         applyTtsKeepScreenOn(false)
         handler.removeCallbacks(idleDim)
