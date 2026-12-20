@@ -1,5 +1,30 @@
 # Aether SAGA – Release Notes
 
+## [Ver. 2.9] - 2026-12-20
+*Book Metadata Direct Editor, EPUB Code Blocks & Blockquotes, Zero-Dependency PDF Text Layer Search & Copy, Highlights Live Search & Nested EPUB TOC*
+
+---
+
+### 🌟 Ver. 2.9 개요 (Overview)
+**Aether SAGA Ver. 2.9**는 기존 모든 기능의 안정성과 초경량(~2.54MB) 정책을 유지한 채, **서재 관리 완성도·기술서/인문서 EPUB 조판 품질·PDF 텍스트 검색/복사·독서 기록 탐색성**을 전면 끌어올린 릴리즈입니다.
+
+1. **도서 메타데이터(제목·저자·표지) 직접 편집기 (`BookMetadataEditorDialog.kt`, `LibraryActivity.kt`)**:
+   - 서재 도서 롱클릭 메뉴에 **「정보 편집 (제목·저자·표지)」** 추가.
+   - 제목·저자 변경 시 `books` DB와 기존 `highlights` 보관함 메타데이터를 자동 동기화하며, 사용자 지정 표지 이미지는 `inJustDecodeBounds` 저메모리 서브샘플링 후 저장하고 `thumbCache`를 즉시 갱신.
+2. **EPUB `<pre><code>` 코드 블록 & `<blockquote>` 인용문 스타일링 (`BookTableSpan.kt`, `EpubContainer.kt`)**:
+   - `CodeBlockSpan`으로 기술서 코드 블록을 고정폭 폰트·음영 배경·좌측 강조선으로 렌더링하며, 텍스트 휘도(`lum`) 판별로 E-Ink/라이트/세피아(`#EEEDE8`)와 다크/OLED 블랙(`#22252D`) 테마에 자동 최적화.
+   - `BookQuoteSpan`으로 인용문에 좌측 수직선·들여쓰기·이탤릭을 적용하고 `EpubBlockHelper.markCodeAndQuoteBlocks`로 원문 줄바꿈과 들여쓰기를 보존.
+3. **무의존성 PDF 텍스트 레이어 검색 & 텍스트 복사 (`PdfTextExtractor.kt`, `PdfAndCbzContainers.kt`, `PagingEngineImpl.kt`)**:
+   - 외부 라이브러리 없이 순수 Kotlin(`Inflater`)으로 PDF `FlateDecode` 및 비압축 스트림(`Tj`/`TJ`/`'`/`"` + `ToUnicode` CMap)을 파싱하여 PDF 본문 키워드 검색과 실제 텍스트 복사를 지원.
+   - 첫 페이지 렌더링 시 백그라운드 저우선순위 스레드(`warmTextCacheAsync()`)로 선행 캐싱하여 UI 스레드 터치 지연을 0ms로 유지.
+4. **하이라이트 보관함 실시간 검색 & EPUB 계층형 목차 (`LibraryActivity.kt`, `EpubContainer.kt`)**:
+   - 서재 하이라이트 보관함 상단에 실시간 키워드 검색창 추가 (E-Ink `DottedDividerView` 표시/숨김 동기화 포함).
+   - 중첩 NCX `<navPoint>` 깊이(`navDepth`)를 추적해 하위 목차에 `"  └ "` 계층 들여쓰기 적용.
+5. **단위 테스트 및 실기기 검증 (`V27AndV28CoreTest.kt`)**:
+   - PDF 텍스트 추출(평문/FlateDecode) 및 EPUB 코드·인용 센티넬 단위 테스트 추가, 루나X(E-Ink) 실기기 설치 및 실행 스모크 테스트(크래시 0건) 통과.
+
+---
+
 ## [Ver. 2.8] - 2026-12-20
 *Fullscreen Image Pinch-Zoom & Card Share, Book Picker Cover Previews, Duplicate Book Alerts, Permanent Highlight Archive, Unified Google Drive Auto-Save (5/10/15/30m), OPDS 1.2 Browser, Obsidian/Notion Markdown Export, Series/Tags & Reading Goals*
 
@@ -22,14 +47,14 @@
 4. **OPDS 1.2 카탈로그 브라우저 (`features/opds/OpdsCatalogClient.kt`, `OpdsBrowserDialog.kt`)**:
    - 외부 네트워크 라이브러리 없이 순수 `HttpURLConnection` + `XmlPullParser`로 Calibre-Web, Kavita, Komga, Standard Ebooks 등 OPDS 1.2 Atom 카탈로그 탐색.
    - Basic Auth 인증, 리다이렉트 추적, 다음 페이지 탐색 및 원탭 다운로드 후 서재 자동 등록(표지·메타데이터 추출 포함).
-2. **하이라이트·메모 직접 내보내기 — Markdown(Obsidian/Notion) & TXT (`features/share/MarkdownNoteExporter.kt`)**:
+5. **하이라이트·메모 직접 내보내기 — Markdown(Obsidian/Notion) & TXT (`features/share/MarkdownNoteExporter.kt`)**:
    - 기존 ZIP 이메일 전송을 건드리지 않고, Obsidian·Notion 호환 YAML Frontmatter가 포함된 `.md` 및 깔끔한 `.txt` 파일을 `Documents/AetherSAGA_Notes/`에 즉시 저장하거나 시스템 공유 시트로 Obsidian/Notion/Drive에 바로 전송.
-3. **서재 시리즈 자동 묶기 & 도서 태그 일괄 관리 (`features/library/LibraryOrganizer.kt`)**:
+6. **서재 시리즈 자동 묶기 & 도서 태그 일괄 관리 (`features/library/LibraryOrganizer.kt`)**:
    - `1권/2권`, `제3권`, `Vol. 2`, `#14`, `(05)` 등 다권본 시리즈를 자동 탐지·자연 정렬(연도 숫자 `1984`, `2001` 오인 방지)하여 시리즈별 진행률과 완독 권수를 한눈에 확인.
    - 개별 도서 또는 다중 선택 모드에서 `#태그` 일괄 지정 및 태그별 서재 필터링 지원.
-4. **일일·연간 독서 목표 트래커 (`features/stats/ReadingGoalHelper.kt`, `StatsDashboardDialog.kt`)**:
+7. **일일·연간 독서 목표 트래커 (`features/stats/ReadingGoalHelper.kt`, `StatsDashboardDialog.kt`)**:
    - 독서 통계 대시보드에 일일 목표 독서 시간(분) 및 연간 완독 권수 목표 진행률 카드와 목표 설정 대화상자 추가.
-5. **개발 품질 자동화 (`.github/workflows/android-ci.yml`, `V27AndV28CoreTest.kt`)**:
+8. **개발 품질 자동화 (`.github/workflows/android-ci.yml`, `V27AndV28CoreTest.kt`)**:
    - GitHub Actions Linux 러너 기반 자동 CI(`testDebugUnitTest`, `lintDebug`, R8 `assembleRelease`) 구축.
    - DOCX/ODT/HTML 컨테이너, Markdown/TXT 내보내기, OPDS 1.2 파서, 시리즈 그룹핑, 독서 목표 연산 순수 JVM 단위 테스트 추가.
 

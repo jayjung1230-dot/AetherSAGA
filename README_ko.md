@@ -1,6 +1,6 @@
 # Aether SAGA (에테르 사가) - journeys through endless stories
 
-> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.8` (2026. 12. 13 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
+> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.9` (2026. 12. 20 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
 > 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `docx` • `opds` • `obsidian` • `stardict` • `전자책` • `리더기` • `뷰어`  
 > **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~2.5MB) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
 > *"Aether SAGA, journeys through endless stories"*
@@ -54,7 +54,13 @@ Aether SAGA는 기기의 디스플레이 패널(반사형 전자잉크 vs 발광
    - **클램셸 메인 (`2640×1080`, `22:9`) & 커버 디스플레이 (`748×720` / `512×260`)**: 초장축 메인 화면 및 3.4인치 소형 정방형 커버 디스플레이에서도 글자 잘림 없는 맞춤형 여백 스케일링 제공
    - **폴딩↔언폴딩 무중단 이어읽기**: 책을 읽다 기기를 접거나 펼쳐도 읽던 글자 오프셋(`currentRawOffset`)을 100% 유지한 채 본문, EPUB 고해상도 이미지, 만화(CBZ/ZIP) 뷰포트를 즉시 재조판
 
-4. **다양한 도서·문서·만화 포맷, 프로급 PDF/EPUB/만화 엔진 & OPDS/시리즈/Markdown 확장 (Ver. 2.7 ~ 2.8)**
+4. **다양한 도서·문서·만화 포맷, 프로급 PDF/EPUB/만화 엔진 & Ver. 2.8 ~ 2.9 완성도 확장**
+   - **도서 메타데이터(제목·저자·표지) 직접 편집기 (`BookMetadataEditorDialog`, Ver. 2.9)**: 서재에서 책을 길게 눌러 제목·저자를 수정하고 사용자 지정 표지 이미지를 바로 교체 (기존 하이라이트 보관함 메타데이터 자동 동기화)
+   - **EPUB 코드 블록(`<pre><code>`) & 인용문(`<blockquote>`) 전용 스타일링 (`BookTableSpan`, Ver. 2.9)**: 기술서 코드 블록을 고정폭 폰트·휘도 적응형 음영 박스·좌측 강조선으로, 인용문을 수직선·들여쓰기·이탤릭으로 렌더링 (E-Ink/다크·OLED 블랙 자동 대응)
+   - **무의존성 PDF 텍스트 레이어 검색 & 텍스트 복사 (`PdfTextExtractor`, Ver. 2.9)**: 순수 Kotlin `FlateDecode`/비압축 스트림 + `ToUnicode` CMap 파서로 PDF 본문 키워드 검색과 실제 텍스트 복사 지원 (백그라운드 선행 캐싱)
+   - **하이라이트 보관함 실시간 검색 & EPUB 계층형 목차 (Ver. 2.9)**: 서재 하이라이트 보관함 상단 실시간 키워드 필터링 및 중첩 NCX `<navPoint>` 다단계 목차 들여쓰기(`"  └ "`) 지원
+   - **책 속 이미지 핀치 확대 & 이미지 독서 카드 공유 (`ImageZoomDialog`, `ImageCardRenderer`, Ver. 2.8)**: EPUB/HTML 삽화·CBZ 페이지를 길게 눌러 100%~450% 핀치 확대/드래그/90° 회전 및 1:1·9:16 이미지 독서 카드 SNS 공유
+   - **통합 백업 & 구글 드라이브 자동 저장 (`GoogleDriveSyncHelper`, Ver. 2.8)**: 단일 무손실 백업 포맷(`aether_saga_backup_v2`)과 3-Way 병합, `끄기/5/10/15/30분` 자동 저장 및 수동 백업, 도서 추가 화면 표지 미리보기·중복 도서 알림 지원
    - **OPDS 1.2 카탈로그 브라우저 (`features/opds/`)**: Calibre-Web·Kavita·Komga·Standard Ebooks 등 개인/공개 전자책 서버를 앱 내에서 탐색하고 원탭 다운로드 및 메타데이터·표지 자동 등록
    - **Obsidian·Notion 호환 Markdown / TXT 직접 내보내기 (`MarkdownNoteExporter`)**: YAML Frontmatter가 포함된 `.md` 또는 `.txt` 문서를 `Documents/AetherSAGA_Notes/`로 즉시 저장하거나 Obsidian/Notion 앱으로 바로 공유
    - **서재 시리즈 자동 묶기 & 도서 태그 (`LibraryOrganizer`)**: 2권 이상 시리즈(`1권/2권`, `Vol. 1/2` 등) 자동 그룹화·자연 정렬, 단건/다중 선택 일괄 `#태그` 지정 및 태그 필터링
@@ -136,9 +142,8 @@ Aether SAGA는 기기의 디스플레이 패널(반사형 전자잉크 vs 발광
     - 본문 하이라이트 영역 터치 시 `[ ✎ 메모 ] | [ ✕ 삭제 ]` (LCD/OLED 기기에서는 `[ 📱 SNS ]` 포함) 팝오버를 띄워 즉각적인 메모 등록/수정/삭제 지원
     - **입력 시간 분리**: 850ms 미만 터치는 3x3 터치존 명령으로 즉각 실행되며, 850ms 이상 누르고 있을 때만 하이라이트 드래그 선택 모드가 활성화되어 터치 오동작 원천 방지
     - **PDF 하이라이트 잔상(Ghosting) 완전 차단**: 뷰 레이어 오버레이 즉시 리셋, 비트맵 스테이징 버퍼 소거, E-Ink 하드웨어 풀 리프레시 연동의 3중 방지 아키텍처 적용
-  - **도서 삭제 시 하이라이트 영구 보관 (Book Metadata Decoupling & Yes/No 옵션)**:
-    - 책장에서 도서를 삭제할 때 `[하이라이트 보관 및 책 제거] (Yes)` vs `[하이라이트도 함께 삭제] (No)` 선택 옵션 제공
-    - 원본 도서 파일이나 책장 목록에서 책이 제거되더라도 도서명/저자 정보와 함께 하이라이트와 독서 메모가 영구 보존됨
+  - **도서 삭제 시 하이라이트 영구 보관 (Book Metadata Decoupling)**:
+    - 책장에서 다 읽은 도서를 제거하더라도 작성한 하이라이트와 독서 메모는 절대 삭제되지 않고 도서명/저자 정보와 함께 보관함에 영구 보존됨
   - **하이라이트 압축파일(ZIP) 및 독서 노트 SNS 확장 공유 (Email & SNS Note Sharing)**:
     - 도서별 또는 보관된 전체 하이라이트를 표준 텍스트(.txt) 및 마크다운(.md)으로 묶어 ZIP 압축 파일 자동 생성
     - 단일화된 직관적 전송 버튼 및 전송 창 최상단 도서 메타데이터(제목, 저자) 친절 안내

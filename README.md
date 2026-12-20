@@ -11,13 +11,13 @@
 
 <p align="center">
   <a href="./README_ko.md">🇰🇷 한국어 설명서 (Korean)</a> •
-  <a href="./RELEASE_NOTES.md">Release Notes (v2.8)</a> •
+  <a href="./RELEASE_NOTES.md">Release Notes (v2.9)</a> •
   <a href="./ARCHITECTURE.md">Architecture Spec</a> •
   <a href="./FUNCTION.md">Functional Spec</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.8-blue.svg" alt="Version 2.8" />
+  <img src="https://img.shields.io/badge/version-2.9-blue.svg" alt="Version 2.9" />
   <img src="https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026%2B)-green.svg" alt="Platform" />
   <img src="https://img.shields.io/badge/APK%20Size-~2.5%20MB%20(with%2024--Diagram%20Guide)-success.svg" alt="APK Size" />
   <img src="https://img.shields.io/badge/Dependencies-Zero%20Heavy%20Libs-orange.svg" alt="Dependencies" />
@@ -33,9 +33,9 @@
 
 ## 📖 Overview
 
-**Aether SAGA** is an ultra-lightweight (~2.2 MB), battery-efficient Android reader engineered specifically for **E-Ink devices** (monochrome & color e-paper) as well as modern **Android smartphones, tablets, and foldables/clamshells**.
+**Aether SAGA** is an ultra-lightweight (~2.5 MB), battery-efficient Android reader engineered specifically for **E-Ink devices** (monochrome & color e-paper) as well as modern **Android smartphones, tablets, and foldables/clamshells**.
 
-Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide/Coil, no Retrofit/OkHttp, no AppCompat, no WebView/MuPDF), Aether SAGA delivers lightning-fast cold startups, pro-grade **PDF auto-crop / half-split / 2-column slicing**, **CBZ `BitmapRegionDecoder` spread splitting**, **EPUB native Canvas tables & single-tap inline footnotes**, **zero-dependency DOCX/ODT/HTML support**, an **offline StarDict dictionary**, **E-Ink zero-drag cross-page sentence selection**, **WebDAV Whispersync with 3-way highlight merging**, and live fold/unfold responsive repagination.
+Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide/Coil, no Retrofit/OkHttp, no AppCompat, no WebView/MuPDF), Aether SAGA delivers lightning-fast cold startups, pro-grade **PDF auto-crop / half-split / 2-column slicing & text-layer search/copy**, **CBZ `BitmapRegionDecoder` spread splitting**, **EPUB native Canvas tables, code/quote blocks & single-tap inline footnotes**, **zero-dependency DOCX/ODT/HTML support**, an **offline StarDict dictionary**, **E-Ink zero-drag cross-page sentence selection**, **Google Drive auto-save & WebDAV 3-way highlight merging**, and live fold/unfold responsive repagination.
 
 > [!IMPORTANT]
 > ### ⚠️ Gemini AI Features Status: BETA PREVIEW
@@ -66,8 +66,17 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
 
 ## 🌟 Highlighted Special Features
 
-### 🌐 0-0. OPDS 1.2 Catalog Browser, Direct Obsidian/Notion Markdown Export, Series/Tags & Reading Goals (Ver. 2.8)
-* **OPDS 1.2 Catalog Browser (`features/opds/`)**: Zero-dependency `HttpURLConnection` + `XmlPullParser` Atom client for Calibre-Web, Kavita, Komga, and Standard Ebooks (supports Basic Auth, pagination, and 1-tap download with automatic metadata/cover registration).
+### ✨ 0-0. Metadata Editor, EPUB Code/Quote Blocks, PDF Text Search/Copy, Highlights Search & Nested TOC (Ver. 2.9)
+* **Book Metadata Direct Editor (`features/library/BookMetadataEditorDialog.kt`)**: Long-press any book in the library to edit its title, author, or assign/reset a custom cover image (with `inJustDecodeBounds` low-memory subsampling, automatic `highlights` metadata sync, and instant `thumbCache` invalidation).
+* **EPUB Technical Code Blocks & Editorial Blockquotes (`BookTableSpan.kt`, `EpubContainer.kt`)**: Native `CodeBlockSpan` (monospace font, luminance-adaptive shaded box + left accent bar for both E-Ink/Light and Dark/OLED Black themes) and `BookQuoteSpan` (vertical bar + indent + italic) preserve indentation and line breaks in technical books and essays.
+* **Zero-Dependency PDF Text Layer Search & Real Text Copy (`PdfTextExtractor.kt`, `PdfAndCbzContainers.kt`)**: Pure-Kotlin PDF `FlateDecode` & uncompressed stream parser (`Tj`/`TJ`/`'`/`"` + `ToUnicode` CMap) with non-blocking background cache warm-up (`warmTextCacheAsync()`), unlocking keyword search and real text copy in PDFs without native binaries.
+* **Highlights Archive Live Search & Nested EPUB TOC (`LibraryActivity.kt`, `EpubContainer.kt`)**: Real-time keyword search bar in the global highlights archive (synchronized with E-Ink `DottedDividerView` visibility) and depth-indented (`"  └ "`) nested NCX `<navPoint>` Table of Contents.
+
+### 🌐 0-1. Fullscreen Image Pinch-Zoom, Unified Google Drive Auto-Save, OPDS 1.2, Markdown Export, Series/Tags & Reading Goals (Ver. 2.8)
+* **Fullscreen Image Pinch-Zoom & Image Card Share (`ImageZoomDialog.kt`, `ImageCardRenderer.kt`)**: Long-press EPUB/HTML illustrations or CBZ pages for smooth `1.0x..4.5x` pinch-to-zoom, 1-finger panning, 90° rotation, raw image save, and 1:1 / 9:16 image reading card sharing.
+* **Book Picker Cover Thumbnails, Duplicate Alerts & Permanent Highlight Archive (`PickerCoverThumbnailer.kt`, `FileImportManager.kt`)**: Async cover/first-page previews in the book picker, 3-tier duplicate book detection, and permanent highlight preservation when removing books from the shelf.
+* **Unified Backup & Google Drive Auto-Save (`GoogleDriveSyncHelper.kt`, `BackupRestoreManager.kt`)**: Single lossless `aether_saga_backup_v2` schema with 3-way merge and periodic SAF auto-save (`Off / 5 / 10 / 15 / 30 min`) plus manual backup.
+* **OPDS 1.2 Catalog Browser (`features/opds/`)**: Zero-dependency `HttpURLConnection` + `DocumentBuilderFactory` Atom client for Calibre-Web, Kavita, Komga, and Standard Ebooks (supports Basic Auth, pagination, and 1-tap download with automatic metadata/cover registration).
 * **Direct Markdown (Obsidian/Notion) & Plain Text Export (`features/share/MarkdownNoteExporter.kt`)**: Exports highlights & memos directly to `.md` (with YAML frontmatter) or `.txt`, saving locally to `Documents/AetherSAGA_Notes/` or sharing straight to Obsidian, Notion, and Drive via Android share sheet.
 * **Auto Series Grouping & Batch Book Tags (`features/library/LibraryOrganizer.kt`)**: Automatically groups multi-volume series in natural order (e.g., `1권/2권`, `Vol. 1/Vol. 2`) while excluding years (`1984`, `2001`), plus single/batch `#tag` assignment and instant shelf filtering.
 * **Daily & Yearly Reading Goals (`features/stats/ReadingGoalHelper.kt`)**: Tracks daily reading minutes and yearly completed book targets with E-Ink/LCD progress bars inside the Reading Stats Dashboard.
@@ -87,7 +96,7 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
 * **Offline StarDict Dictionary (`features/dict/StarDictEngine.kt`)**:
   * Pure-Kotlin `.ifo` / `.idx` / `.dict` / `.dict.dz` (dictzip Random-Access chunk seeking) engine with streaming sparse index (zero full-file heap allocation) and English/Korean stem/particle matching. Accessible in one tap from the E-Ink selection bar (`[📖 사전]`).
 * **E-Ink Zero-Drag Selection Bar & WebDAV 3-Way Highlight Sync**:
-  * Tap-to-extend sentence selection bar with cross-page continuation (`다음 페이지 이어선택 ⏭`), plus WebDAV automatic Whispersync with deduplicated 3-way highlight merging across devices.
+  * Tap-to-extend sentence selection bar with cross-page continuation (`다음 페이지 이어선택 ⏭`), plus WebDAV automatic cloud sync with deduplicated 3-way highlight merging across devices.
 
 ### 🤖 0. E-Ink AI Complete Deactivation & LCD/OLED In-App Gemini 1.5 Flash REST API Integration [Beta Preview] (Ver. 2.6)
 * **Beta Feature Notice**:
@@ -201,7 +210,7 @@ A dual-rendering pipeline that adapts precisely to your display hardware:
 * **UI Framework**: Pure Android Native Framework Views (`ViewBinding`), zero heavy UI toolkits
 * **Local Persistence**: Android Jetpack Room (KSP) with SQLite
 * **Typography Engine**: Sub-pixel `StaticLayout` & hardware `Paint`
-* **Distribution Package**: Uncompressed ~640 KB standalone APK, zero multi-dex overhead
+* **Distribution Package**: ~2.5 MB standalone APK (including 24-diagram official EPUB user guide), zero multi-dex overhead
 
 ---
 
@@ -215,7 +224,7 @@ cd AetherSAGA
 # Run the 50 unit tests
 ./gradlew test
 
-# Assemble Release APK (~640 KB)
+# Assemble Release APK (~2.5 MB)
 ./gradlew assembleRelease
 ```
 
