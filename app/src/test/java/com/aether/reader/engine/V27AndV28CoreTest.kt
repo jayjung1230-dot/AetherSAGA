@@ -198,4 +198,41 @@ class V27AndV28CoreTest {
         assertEquals(0, off.percent)
         assertFalse(off.achieved)
     }
+
+    @Test
+    fun testPdfTextExtractorPlainAndFlateStreams() {
+        val streamBody = "BT /F1 12 Tf (Hello Aether) Tj [( PDF ) -250 (Search)] TJ ET"
+        val deflater = java.util.zip.Deflater()
+        deflater.setInput(streamBody.toByteArray(Charsets.ISO_8859_1))
+        deflater.finish()
+        val compOut = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            compOut.write(buf, 0, n)
+        }
+        deflater.end()
+        val compressed = compOut.toByteArray()
+
+        val pdfOut = java.io.ByteArrayOutputStream()
+        pdfOut.write("%PDF-1.4\n".toByteArray(Charsets.ISO_8859_1))
+        pdfOut.write("1 0 obj\n<< /Type /Page /Contents 2 0 R >>\nendobj\n".toByteArray(Charsets.ISO_8859_1))
+        pdfOut.write("2 0 obj\n<< /Filter /FlateDecode /Length ${compressed.size} >>\nstream\n".toByteArray(Charsets.ISO_8859_1))
+        pdfOut.write(compressed)
+        pdfOut.write("\nendstream\nendobj\n%%EOF".toByteArray(Charsets.ISO_8859_1))
+
+        val pages = PdfTextExtractor.extractPagesTextFromBytes(pdfOut.toByteArray())
+        assertEquals(1, pages.size)
+        assertTrue("Extracted text must include Hello Aether: ${pages[0]}", pages[0].contains("Hello Aether"))
+        assertTrue("Extracted text must include PDF Search: ${pages[0]}", pages[0].contains("PDF") && pages[0].contains("Search"))
+    }
+
+    @Test
+    fun testEpubCodeAndQuoteBlockSentinels() {
+        val html = "<p>Intro</p><pre><code>fun main() { println(1) }</code></pre><blockquote><p>Wise quote</p></blockquote>"
+        val marked = EpubBlockHelper.markCodeAndQuoteBlocks(html)
+        assertTrue("Must contain code sentinel", marked.contains("AETHER_CODE"))
+        assertTrue("Must contain code body", marked.contains("fun main()"))
+        assertTrue("Must contain quote sentinel", marked.contains("AETHER_QUOTE"))
+    }
 }

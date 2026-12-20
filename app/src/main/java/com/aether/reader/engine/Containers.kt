@@ -429,7 +429,7 @@ object Containers {
                 BookFormat.PDF -> {
                     val f = File(actualPath)
                     val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoostProvider)
+                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoostProvider, actualPath)
                 }
                 BookFormat.CBZ, BookFormat.CBR -> CbzContainer(actualPath, cleanTitle, comicSplit, comicDir, comicBoostProvider)
                 BookFormat.MOBI, BookFormat.AZW3 -> MobiContainer(actualPath, cleanTitle, enc)

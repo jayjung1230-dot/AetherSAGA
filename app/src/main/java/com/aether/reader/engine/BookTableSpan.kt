@@ -1,13 +1,20 @@
 package com.aether.reader.engine
 
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Typeface
 import android.text.Layout
 import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.StaticLayout
 import android.text.TextPaint
+import android.text.style.LeadingMarginSpan
+import android.text.style.LineBackgroundSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.ReplacementSpan
+import android.text.style.StyleSpan
+import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import kotlin.math.max
 import kotlin.math.min
@@ -17,6 +24,68 @@ import kotlin.math.min
  * so a single tap on the marker opens [InlineFootnoteResolver] immediately.
  */
 class FootnoteLinkSpan(val noteId: String) : UnderlineSpan()
+
+/**
+ * Ver. 2.9 technical book `<pre><code>` block renderer.
+ * Automatically adapts to E-Ink, LCD Light/Sepia, and LCD Dark/OLED Black via text paint luminance.
+ */
+class CodeBlockSpan : LineBackgroundSpan, LeadingMarginSpan {
+    private val bgPaint = Paint().apply { style = Paint.Style.FILL }
+    private val barPaint = Paint().apply { style = Paint.Style.FILL }
+
+    private fun isDarkTextPaint(paint: Paint): Boolean {
+        val c = paint.color
+        val lum = 0.299 * Color.red(c) + 0.587 * Color.green(c) + 0.114 * Color.blue(c)
+        return lum > 140.0 // Bright text means dark background (Dark / OLED Black theme)
+    }
+
+    override fun drawBackground(
+        canvas: Canvas, paint: Paint, left: Int, right: Int,
+        top: Int, baseline: Int, bottom: Int,
+        text: CharSequence, start: Int, end: Int, lineNumber: Int
+    ) {
+        val darkTheme = isDarkTextPaint(paint)
+        bgPaint.color = if (darkTheme) 0xFF22252D.toInt() else 0xFFEEEDE8.toInt()
+        canvas.drawRect(left.toFloat(), top.toFloat(), right.toFloat(), bottom.toFloat(), bgPaint)
+    }
+
+    override fun getLeadingMargin(first: Boolean): Int = 22
+
+    override fun drawLeadingMargin(
+        c: Canvas, p: Paint, x: Int, dir: Int,
+        top: Int, baseline: Int, bottom: Int,
+        text: CharSequence, start: Int, end: Int, first: Boolean, layout: Layout
+    ) {
+        val darkTheme = isDarkTextPaint(p)
+        barPaint.color = if (darkTheme) 0xFF60A5FA.toInt() else 0xFF333333.toInt()
+        val barW = 5f
+        val left = if (dir > 0) x.toFloat() else (x - barW)
+        c.drawRect(left, top.toFloat(), left + barW, bottom.toFloat(), barPaint)
+    }
+}
+
+/**
+ * Ver. 2.9 editorial `<blockquote>` left vertical bar + indent span.
+ * Adapts cleanly to E-Ink and LCD/OLED themes.
+ */
+class BookQuoteSpan : LeadingMarginSpan {
+    private val barPaint = Paint().apply { style = Paint.Style.FILL }
+
+    override fun getLeadingMargin(first: Boolean): Int = 28
+
+    override fun drawLeadingMargin(
+        c: Canvas, p: Paint, x: Int, dir: Int,
+        top: Int, baseline: Int, bottom: Int,
+        text: CharSequence, start: Int, end: Int, first: Boolean, layout: Layout
+    ) {
+        val tc = p.color
+        barPaint.color = Color.argb(165, Color.red(tc), Color.green(tc), Color.blue(tc))
+        val barW = 5f
+        val padX = 6f
+        val left = if (dir > 0) (x + padX) else (x - padX - barW)
+        c.drawRect(left, top.toFloat(), left + barW, bottom.toFloat(), barPaint)
+    }
+}
 
 /**
  * Lightweight zero-dependency Canvas table renderer for HTML `<table>` elements in EPUB/HTML.
@@ -279,7 +348,39 @@ object EpubBlockHelper {
         }
     }
 
-    /** Upgrades table and footnote sentinels inside a [SpannableStringBuilder] into real spans. */
+    private val PRE_BLOCK_REGEX = Regex("""(?is)<pre\b[^>]*>(.*?)</pre>""")
+    private val QUOTE_BLOCK_REGEX = Regex("""(?is)<blockquote\b[^>]*>(.*?)</blockquote>""")
+
+    /**
+     * Marks `<pre>...</pre>` code blocks and `<blockquote>...</blockquote>` blocks with PUA sentinels
+     * so [applyExtractedSpans] can style them cleanly for both E-Ink and LCD/OLED themes.
+     */
+    fun markCodeAndQuoteBlocks(html: String): String {
+        var out = html
+        if (out.contains("<pre", ignoreCase = true)) {
+            out = PRE_BLOCK_REGEX.replace(out) { m ->
+                val raw = m.groupValues[1]
+                    .replace(Regex("""(?is)</?code\b[^>]*>"""), "")
+                    .replace(Regex("""(?is)<br\s*/?>"""), "\n")
+                    .replace(Regex("""<[^>]+>"""), "")
+                    .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+                    .replace(PUA_START.toString(), "").replace(PUA_END.toString(), "")
+                    .trim('\r', '\n')
+                if (raw.isBlank()) "" else "<p>${PUA_START}AETHER_CODE${PUA_SEP}${raw}${PUA_END}</p>"
+            }
+        }
+        if (out.contains("<blockquote", ignoreCase = true)) {
+            out = QUOTE_BLOCK_REGEX.replace(out) { m ->
+                val inner = Containers.safeFromHtml(m.groupValues[1]).toString()
+                    .replace(PUA_START.toString(), "").replace(PUA_END.toString(), "")
+                    .replace(Regex("\\s+"), " ").trim()
+                if (inner.isBlank()) "" else "<p>${PUA_START}AETHER_QUOTE${PUA_SEP}${inner}${PUA_END}</p>"
+            }
+        }
+        return out
+    }
+
+    /** Upgrades table, footnote, code-block, and quote sentinels inside a [SpannableStringBuilder] into real spans. */
     fun applyExtractedSpans(ssb: SpannableStringBuilder, tables: List<BookTableSpan>) {
         // 1. Replace table sentinels with dedicated-line BookTableSpan
         if (tables.isNotEmpty()) {
@@ -304,6 +405,31 @@ object EpubBlockHelper {
             val e = m.range.last + 1
             ssb.replace(s, e, label)
             ssb.setSpan(FootnoteLinkSpan(noteId), s, s + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // 3. Replace <pre><code> sentinels with shaded monospace CodeBlockSpan
+        val codeRegex = Regex("""\uE001AETHER_CODE\uE002([^\uE003]+)\uE003""")
+        val codeMatches = codeRegex.findAll(ssb.toString()).toList().asReversed()
+        for (m in codeMatches) {
+            val codeText = m.groupValues[1]
+            val s = m.range.first
+            val e = m.range.last + 1
+            ssb.replace(s, e, codeText)
+            val end = s + codeText.length
+            ssb.setSpan(CodeBlockSpan(), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            ssb.setSpan(TypefaceSpan("monospace"), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            ssb.setSpan(RelativeSizeSpan(0.88f), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        // 4. Replace <blockquote> sentinels with vertical-bar BookQuoteSpan
+        val quoteRegex = Regex("""\uE001AETHER_QUOTE\uE002([^\uE003]+)\uE003""")
+        val quoteMatches = quoteRegex.findAll(ssb.toString()).toList().asReversed()
+        for (m in quoteMatches) {
+            val quoteText = m.groupValues[1]
+            val s = m.range.first
+            val e = m.range.last + 1
+            ssb.replace(s, e, quoteText)
+            val end = s + quoteText.length
+            ssb.setSpan(BookQuoteSpan(), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            ssb.setSpan(StyleSpan(Typeface.ITALIC), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
     }
 }

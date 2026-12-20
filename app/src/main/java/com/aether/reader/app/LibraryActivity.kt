@@ -166,7 +166,7 @@ class LibraryActivity : Activity() {
         }
         val appTitle = TextView(this).apply {
             val brand = "Aether SAGA"
-            val verText = "  Ver. 2.8"
+            val verText = "  Ver. 2.9"
             val subText = "\njourneys through endless stories"
             val ssb = android.text.SpannableStringBuilder(brand).apply {
                 setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, brand.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -986,6 +986,7 @@ class LibraryActivity : Activity() {
 
         val optOpen = L10n.t("도서 열기 (진행률 $pct%)", "Open Book ($pct%)")
         val optShelf = L10n.t("📁 책장 이동 / 변경 (현재: $shelfDesc)", "📁 Move / Change Shelf (Current: $shelfDesc)")
+        val optEditMeta = L10n.t("✏ 도서 정보 편집 (제목·저자·표지)", "✏ Edit Book Info (Title·Author·Cover)")
         val optTags = L10n.t("🏷 도서 태그 편집", "🏷 Edit Book Tags")
         val optEmail = L10n.t("✉ 이메일로 도서 파일 전송", "✉ Send Book File via Email")
         val optZip = L10n.t("📦 하이라이트 압축파일(ZIP) 이메일 전송", "📦 Export Highlights (ZIP) via Email")
@@ -996,13 +997,25 @@ class LibraryActivity : Activity() {
         val optDelete = L10n.t("책장에서 제거", "Remove from Library")
         val optCancel = L10n.t("취소", "Cancel")
 
-        val menuOptions = mutableListOf(optOpen, optShelf, optTags, optEmail, optZip, optShare, optMulti, optComplete, optReset, optDelete, optCancel)
+        val menuOptions = mutableListOf(optOpen, optShelf, optEditMeta, optTags, optEmail, optZip, optShare, optMulti, optComplete, optReset, optDelete, optCancel)
 
         listDialog(b.title, menuOptions) { i ->
             val opt = menuOptions[i]
             when (opt) {
                 optOpen -> openBook(b)
                 optShelf -> showMoveSingleBookShelfDialog(b)
+                optEditMeta -> com.aether.reader.features.library.BookMetadataEditorDialog.show(
+                    activity = this,
+                    app = app,
+                    book = b,
+                    isDark = isDark,
+                    isLcd = isLcd,
+                    scope = scope,
+                    onSaved = {
+                        thumbCache.evictAll()
+                        updateList()
+                    }
+                )
                 optTags -> com.aether.reader.features.library.LibraryOrganizerDialog.showTagEditorDialog(
                     activity = this,
                     app = app,
@@ -2380,7 +2393,7 @@ class LibraryActivity : Activity() {
         }
         releaseCard.addView(guideBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         releaseCard.addView(makeDivider())
-        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.8", "📋 Release Notes • Ver. 2.8"), inkCol, btnBg, btnBorder) {
+        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.9", "📋 Release Notes • Ver. 2.9"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
             showReleaseNotesDialog(onBack = { settingsMenu() })
         }
@@ -2406,7 +2419,7 @@ class LibraryActivity : Activity() {
         scroll.addView(box)
 
         val verBadge = TextView(this).apply {
-            text = "Aether SAGA  Ver. 2.8"
+            text = "Aether SAGA  Ver. 2.9"
             setPtSize(10.5f)
             setTextColor(inkCol)
             typeface = Typeface.create("serif", Typeface.BOLD)
@@ -2449,6 +2462,13 @@ class LibraryActivity : Activity() {
         }
 
         if (L10n.isKorean) {
+            addSection("🚀 Ver. 2.9 도서 정보 편집, EPUB 코드·인용구 서식, PDF 텍스트 검색·복사, 중첩 목차 & 독서 기록 검색", listOf(
+                "도서 메타데이터 직접 편집: 서재에서 길게 눌러 제목·저자·커스텀 표지 이미지를 즉시 수정·초기화",
+                "EPUB 코드 블록(<pre><code>) & 인용문(<blockquote>) 서식: E-Ink/LCD 다크·라이트 자동 대응 고정폭 음영 박스 및 좌측 세로 인용선 렌더링",
+                "PDF 텍스트 레이어 검색 & 실제 텍스트 복사: 무의존성 FlateDecode/ToUnicode CMap 파서로 PDF 본문 키워드 검색 및 텍스트 복사 지원",
+                "독서 기록 보관함 키워드 검색 & EPUB 중첩 목차 계층 들여쓰기 지원",
+                "통합 백업(로컬 + 구글 드라이브 5/10/15/30분 자동 저장), 책 속 이미지 핀치 확대·독서 카드 공유, 도서 추가 표지 미리보기·중복 알림, 하이라이트 영구 보관 완성"
+            ))
             addSection("🚀 Ver. 2.8 OPDS 카탈로그, Markdown/TXT 직접 내보내기, 시리즈·태그 정리 & 독서 목표 트래커", listOf(
                 "OPDS 1.2 카탈로그 브라우저: Calibre-Web·Kavita·Komga·Standard Ebooks 등 외부 전자책 서버 탐색 및 원탭 다운로드·서재 자동 등록",
                 "하이라이트·메모 직접 내보내기: Obsidian·Notion 호환 YAML Frontmatter가 포함된 .md 및 일반 .txt 로컬 저장(Documents/AetherSAGA_Notes) & 시스템 앱 직접 공유",
@@ -2547,6 +2567,13 @@ class LibraryActivity : Activity() {
                 "WebDAV 원격 독서 위치 동기화 및 설정 JSON 백업/복원"
             ))
         } else {
+            addSection("🚀 Ver. 2.9 Book Metadata Editor, EPUB Code/Quote Blocks, PDF Text Search/Copy, Nested TOC & Notes Search", listOf(
+                "Book Metadata Editor: Edit title, author, and custom cover image directly from the library context menu.",
+                "EPUB Code Blocks & Blockquotes: Adaptive E-Ink/LCD Light & Dark shaded monospace code boxes and vertical-bar blockquotes.",
+                "PDF Text Layer Search & Copy: Zero-dependency FlateDecode & ToUnicode CMap text extractor enabling real in-PDF keyword search and text copy.",
+                "Highlights Archive Keyword Search & Nested EPUB Table of Contents indentation.",
+                "Unified Google Drive & Local Backup (5/10/15/30m auto-save), fullscreen image pinch-zoom & card share, book picker thumbnails, duplicate alerts & permanent highlight archive."
+            ))
             addSection("🚀 Ver. 2.8 OPDS 1.2 Catalog Browser, Direct Markdown/TXT Export, Series/Tag Organizer & Reading Goals", listOf(
                 "OPDS 1.2 Catalog Browser: Browse and download books directly from Calibre-Web, Kavita, Komga, and Standard Ebooks with automatic library registration.",
                 "Direct Markdown & TXT Export: Save Obsidian/Notion-ready .md (YAML frontmatter) or .txt notes locally to Documents/AetherSAGA_Notes or share directly to apps.",
@@ -3377,6 +3404,40 @@ class LibraryActivity : Activity() {
                 }
                 outer.addView(toolBar)
 
+                // Ver. 2.9 Live Keyword Search Bar inside Highlights Archive (E-Ink & LCD Light/Dark adaptive)
+                val searchRow = LinearLayout(this@LibraryActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, dp(8))
+                }
+                val searchInputBg = if (isDark) ReaderTheme.DARK_SURFACE else Color.WHITE
+                val hlSearchEt = EditText(this@LibraryActivity).apply {
+                    hint = L10n.t("🔍 하이라이트 · 메모 · 책 제목 검색...", "🔍 Search highlights, notes, or book title...")
+                    setTextColor(inkCol)
+                    setHintTextColor(mutedCol)
+                    setPtSize(8.2f)
+                    isSingleLine = true
+                    background = cardDrawable(searchInputBg, 6, cardBorder, strokePx)
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                }
+                val hlCountTv = TextView(this@LibraryActivity).apply {
+                    setPtSize(7.4f)
+                    setTextColor(mutedCol)
+                    setPadding(dp(6), 0, dp(4), 0)
+                }
+                val hlClearBtn = TextView(this@LibraryActivity).apply {
+                    text = "✕"
+                    setPtSize(8.5f)
+                    setTextColor(mutedCol)
+                    setPadding(dp(6), dp(4), dp(6), dp(4))
+                    visibility = View.GONE
+                    setOnClickListener { hlSearchEt.setText("") }
+                }
+                searchRow.addView(hlSearchEt, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                searchRow.addView(hlCountTv)
+                searchRow.addView(hlClearBtn)
+                outer.addView(searchRow)
+
                 val scroll = ScrollView(this@LibraryActivity).apply {
                     isFillViewport = true
                     enableVisibleScrollbar(isDark)
@@ -3385,7 +3446,9 @@ class LibraryActivity : Activity() {
                     orientation = LinearLayout.VERTICAL
                 }
 
+                val cardEntries = ArrayList<Triple<String, View, View?>>()
                 val currentList = filterHighlights()
+                hlCountTv.text = "${currentList.size}"
                 for ((idx, h) in currentList.withIndex()) {
                     val b = allBooks.find { it.path == h.bookPath || "file://${it.path}" == h.bookPath }
                     val bTitle = b?.title ?: h.bookTitle.ifBlank { File(h.bookPath).nameWithoutExtension }
@@ -3396,6 +3459,7 @@ class LibraryActivity : Activity() {
                         background = cardDrawable(cardBg, 8, cardBorder, strokePx)
                         setPadding(dp(12), dp(10), dp(12), dp(10))
                     }
+                    val searchBlob = "$bTitle $bAuthor ${h.chapterTitle} ${h.quote} ${h.note}".lowercase()
 
                     // 1. Meta Header: Kind Badge + Book Title + Chapter + Position %
                     val metaRow = LinearLayout(this@LibraryActivity).apply {
@@ -3601,18 +3665,39 @@ class LibraryActivity : Activity() {
                         bottomMargin = dp(8)
                         rightMargin = dp(10)
                     })
+                    var dividerView: View? = null
                     if (idx < currentList.size - 1) {
                         if (!isLcd) {
-                            itemsBox.addView(DottedDividerView(this@LibraryActivity, dotColor = 0xFF888888.toInt(), strokePx = dp(1)).apply {
+                            dividerView = DottedDividerView(this@LibraryActivity, dotColor = 0xFF888888.toInt(), strokePx = dp(1)).apply {
                                 layoutParams = LinearLayout.LayoutParams(-1, dp(3)).apply {
                                     topMargin = dp(2)
                                     bottomMargin = dp(6)
                                     rightMargin = dp(10)
                                 }
-                            })
+                            }
+                            itemsBox.addView(dividerView)
                         }
                     }
+                    cardEntries.add(Triple(searchBlob, card, dividerView))
                 }
+
+                hlSearchEt.addTextChangedListener(object : android.text.TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        val q = s?.toString()?.trim()?.lowercase().orEmpty()
+                        hlClearBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
+                        var visibleCount = 0
+                        for ((blob, cView, dView) in cardEntries) {
+                            val match = q.isEmpty() || blob.contains(q)
+                            val vis = if (match) View.VISIBLE else View.GONE
+                            cView.visibility = vis
+                            dView?.visibility = vis
+                            if (match) visibleCount++
+                        }
+                        hlCountTv.text = if (q.isEmpty()) "${currentList.size}" else "$visibleCount/${currentList.size}"
+                    }
+                    override fun afterTextChanged(s: android.text.Editable?) {}
+                })
 
                 scroll.addView(itemsBox)
                 outer.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))

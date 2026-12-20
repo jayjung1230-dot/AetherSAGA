@@ -46,7 +46,8 @@ class PdfContainer(
     private val pfd: ParcelFileDescriptor,
     override val title: String,
     private val layoutMode: String = "AUTO_CROP",
-    private val contrastBoostProvider: () -> Boolean = { false }
+    private val contrastBoostProvider: () -> Boolean = { false },
+    private val sourcePath: String = ""
 ) : BookContainer {
     private val renderer: PdfRenderer = try {
         PdfRenderer(pfd)
@@ -98,8 +99,48 @@ class PdfContainer(
         listOf(ChapterInfo(0, "빈 PDF", 1L))
     }
 
+    @Volatile private var extractedPageTexts: List<String>? = null
+    @Volatile private var textExtractStarted = false
+
+    fun warmTextCacheAsync() {
+        if (extractedPageTexts != null || textExtractStarted) return
+        textExtractStarted = true
+        Thread({
+            try {
+                extractedPageTexts = if (sourcePath.isNotBlank()) PdfTextExtractor.extractPagesText(File(sourcePath)) else emptyList()
+            } catch (_: Throwable) {
+                extractedPageTexts = emptyList()
+            }
+        }, "aether-pdf-text").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+            start()
+        }
+    }
+
+    fun cachedPageTextOrNull(index: Int): String? {
+        val s = slices.getOrNull(index) ?: return null
+        val list = extractedPageTexts
+        if (list == null) {
+            warmTextCacheAsync()
+            return null
+        }
+        return list.getOrNull(s.rawPage)?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    private fun ensureExtractedTexts(): List<String> {
+        extractedPageTexts?.let { return it }
+        val parsed = try {
+            if (sourcePath.isNotBlank()) PdfTextExtractor.extractPagesText(File(sourcePath)) else emptyList()
+        } catch (_: Throwable) { emptyList() }
+        extractedPageTexts = parsed
+        return parsed
+    }
+
     override fun chapterText(index: Int): String {
         val s = slices.getOrNull(index) ?: return "[PDF Page ${index + 1}]"
+        val realText = ensureExtractedTexts().getOrNull(s.rawPage)?.trim().orEmpty()
+        if (realText.isNotEmpty()) return realText
         return if (s.subLabel.isEmpty()) "[PDF Page ${s.rawPage + 1} / $rawPageCount]"
         else "[PDF Page ${s.rawPage + 1} (${s.subLabel}) / $rawPageCount]"
     }
@@ -166,6 +207,7 @@ class PdfContainer(
 
     @Synchronized
     override fun renderPageBitmap(index: Int, targetBmp: Bitmap, bgColor: Int): Boolean {
+        warmTextCacheAsync()
         val slice = slices.getOrNull(index)
         if (slice == null || slice.rawPage !in 0 until renderer.pageCount) {
             targetBmp.eraseColor(bgColor)

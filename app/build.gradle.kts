@@ -17,8 +17,8 @@ android {
         applicationId = "com.aether.reader"
         minSdk = 26          // API 26 keeps older LCD tablets and E-Ink devices supported
         targetSdk = 30       // Scoped Storage semantics + MANAGE_EXTERNAL_STORAGE on the primary device
-        versionCode = 280
-        versionName = "2.8"
+        versionCode = 290
+        versionName = "2.9"
         resourceConfigurations += listOf("en", "ko")
     }
 

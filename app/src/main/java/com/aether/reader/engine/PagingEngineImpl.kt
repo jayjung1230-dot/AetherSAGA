@@ -1255,7 +1255,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
     suspend fun search(query: String, maxResults: Int = 40): List<SearchMatch> = withContext(dispatcher) {
         val q = query.trim()
         val cObj = container ?: return@withContext emptyList()
-        if (q.isEmpty() || cObj.isImageBased) return@withContext emptyList()
+        if (q.isEmpty() || (cObj.isImageBased && cObj !is PdfContainer)) return@withContext emptyList()
         val results = ArrayList<SearchMatch>()
         for (ch in chapters.indices) {
             val text = cObj.chapterText(ch)
@@ -1355,7 +1355,12 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             val end = py1.toLong() * 10000L + px1.toLong()
 
             val pageNo = cur.chapter + 1
-            val quote = "PDF ${pageNo}페이지 문장 선택"
+            val rawPageText = if (cObj is PdfContainer) cObj.cachedPageTextOrNull(cur.chapter).orEmpty() else ""
+            val quote = if (rawPageText.isNotBlank()) {
+                rawPageText.take(240).trim()
+            } else {
+                "PDF ${pageNo}페이지 문장 선택"
+            }
             return TextRange(cur.chapter, start, end, quote)
         }
         val (lay, off) = offsetAt(xPx, yPx) ?: return null

@@ -242,17 +242,20 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
                     val p = Xml.newPullParser()
                     p.setInput(readEntryText(entry).reader())
                     var label: String? = null
-                    var inNavPoint = false
+                    var navDepth = 0
                     var ev = p.eventType
                     while (ev != XmlPullParser.END_DOCUMENT) {
                         if (ev == XmlPullParser.START_TAG) {
                             val tag = p.name.substringAfterLast(':').lowercase()
                             if (tag == "navpoint") {
-                                inNavPoint = true
+                                navDepth++
                                 label = null
-                            } else if (tag == "text" && inNavPoint && label == null) {
-                                label = p.nextText().trim()
-                            } else if (tag == "content" && inNavPoint) {
+                            } else if (tag == "text" && navDepth > 0 && label == null) {
+                                val rawLbl = p.nextText().trim()
+                                label = if (navDepth >= 2 && rawLbl.isNotEmpty()) {
+                                    "  ".repeat((navDepth - 1).coerceAtMost(3)) + "└ " + rawLbl
+                                } else rawLbl
+                            } else if (tag == "content" && navDepth > 0) {
                                 val src = p.getAttributeValue(null, "src")
                                 if (src != null && !label.isNullOrBlank()) {
                                     val r = resolve(src)
@@ -266,6 +269,7 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
                         } else if (ev == XmlPullParser.END_TAG) {
                             val tag = p.name.substringAfterLast(':').lowercase()
                             if (tag == "navpoint") {
+                                navDepth = (navDepth - 1).coerceAtLeast(0)
                                 label = null
                             }
                         }
@@ -503,7 +507,8 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
 
         // Extract HTML tables into placeholder markers and tag footnote links before Html.fromHtml
         val (htmlWithTables, extractedTables) = EpubBlockHelper.extractTables(html)
-        html = EpubBlockHelper.markFootnoteLinks(htmlWithTables, notes.keys)
+        val htmlWithBlocks = EpubBlockHelper.markCodeAndQuoteBlocks(htmlWithTables)
+        html = EpubBlockHelper.markFootnoteLinks(htmlWithBlocks, notes.keys)
 
         val decodedBitmaps = HashMap<String, Bitmap>()
         val spanned: CharSequence = try {
@@ -546,6 +551,8 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
                     is BookImageSpan,
                     is BookTableSpan,
                     is FootnoteLinkSpan,
+                    is CodeBlockSpan,
+                    is BookQuoteSpan,
                     is android.text.style.StyleSpan,
                     is android.text.style.UnderlineSpan,
                     is android.text.style.StrikethroughSpan,
