@@ -1424,7 +1424,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     override fun onLongPress(x: Int, y: Int) {
-        // Option A: EPUB/HTML inline block images -> immediate Kindle zoom & card share menu
+        // Option A: EPUB/HTML inline block images -> immediate fullscreen zoom & card share menu
         if (!engine.isImageBased) {
             val imgBmp = engine.imageBitmapAt(x, y)
             if (imgBmp != null) {
@@ -1458,7 +1458,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val bTitle = (book?.title?.ifBlank { null } ?: engine.bookTitle.ifBlank { null } ?: File(path).nameWithoutExtension)
         val bAuthor = book?.author?.ifBlank { null } ?: engine.bookAuthor
 
-        val optZoom = L10n.t("🔍 이미지 확대 보기 (킨들 모드)", "🔍 Zoom Image (Kindle Mode)")
+        val optZoom = L10n.t("🔍 이미지 확대 보기", "🔍 Zoom Image")
         val optShareCard = L10n.t("📢 이미지 독서 카드 공유", "📢 Share as Image Reading Card")
         val optSaveRaw = L10n.t("💾 원본 이미지 갤러리 저장", "💾 Save Original Image to Gallery")
         val optCancel = L10n.t("취소", "Cancel")
@@ -1666,7 +1666,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val optCopy = L10n.t("텍스트 복사 (Copy)", "Copy Text")
         val optFootnote = L10n.t("인라인 각주/미주 보기 (Footnote)", "View Footnote")
         val optShare = L10n.t("문장 공유하기 (이메일 · SNS)", "Share Quote (Email · SNS)")
-        val optPageZoom = L10n.t("🔍 현재 페이지 확대 보기 (킨들 모드)", "🔍 Zoom Page (Kindle Mode)")
+        val optPageZoom = L10n.t("🔍 현재 페이지 확대 보기", "🔍 Zoom Page")
         val optPageCard = L10n.t("📢 현재 페이지 이미지 카드 공유", "📢 Share Page as Image Card")
         val optCancel = L10n.t("취소", "Cancel")
 

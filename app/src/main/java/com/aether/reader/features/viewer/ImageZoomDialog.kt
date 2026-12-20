@@ -26,7 +26,7 @@ import com.aether.reader.app.setPtSize
 import com.aether.reader.data.L10n
 
 /**
- * Kindle-style fullscreen image zoom & pan lightbox viewer.
+ * Fullscreen image pinch-zoom & pan lightbox viewer.
  * Zero external dependencies: pure Android Matrix + ScaleGestureDetector + GestureDetector.
  * Supports pinch-to-zoom (1x..4x), double-tap zoom cycle, drag panning, 90-degree rotation,
  * and E-Ink button controls ([-], [100%], [+], [Rotate], [Share Card], [Save], [Close]).
@@ -116,7 +116,7 @@ object ImageZoomDialog {
             }
         )
 
-        // Bottom Control Bar (Kindle-style zoom controls + Rotate + Share Card + Save)
+        // Bottom Control Bar (Fit + Rotate + Share Card + Save)
         val bottomBar = LinearLayout(activity).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER

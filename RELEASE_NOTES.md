@@ -1,14 +1,14 @@
 # Aether SAGA – Release Notes
 
 ## [Ver. 2.8] - 2026-12-20
-*Kindle-Style Image Pinch-Zoom & Card Share, Book Picker Cover Previews, Duplicate Book Alerts, Permanent Highlight Archive, Unified Google Drive Auto-Save (5/10/15/30m), OPDS 1.2 Browser, Obsidian/Notion Markdown Export, Series/Tags & Reading Goals*
+*Fullscreen Image Pinch-Zoom & Card Share, Book Picker Cover Previews, Duplicate Book Alerts, Permanent Highlight Archive, Unified Google Drive Auto-Save (5/10/15/30m), OPDS 1.2 Browser, Obsidian/Notion Markdown Export, Series/Tags & Reading Goals*
 
 ---
 
 ### 🌟 Ver. 2.8 개요 (Overview)
 **Aether SAGA Ver. 2.8**은 기존 Ver. 2.7의 모든 코어 기능과 안정성을 100% 보존한 채, **독립 모듈형 사용자 경험 확장**과 **통합 클라우드/로컬 백업·지속적 통합(CI)**을 완성한 릴리즈입니다.
 
-1. **책 속 이미지 길게 누르기 — 킨들 스타일 핀치 확대 & 이미지 독서 카드 공유 (`ImageZoomDialog.kt`, `ImageCardRenderer.kt`, `PagingEngineImpl.kt`)**:
+1. **책 속 이미지 길게 누르기 — 전체 화면 핀치 확대 & 이미지 독서 카드 공유 (`ImageZoomDialog.kt`, `ImageCardRenderer.kt`, `PagingEngineImpl.kt`)**:
    - EPUB/HTML 본문 삽화 및 CBZ 만화 페이지를 길게 누른 뒤 손가락을 떼면 `[🔍 이미지 확대 보기] · [📢 이미지 독서 카드 공유] · [💾 원본 이미지 저장]` 팝업 표시 (PDF는 선택 메뉴 상단에 페이지 확대/카드 공유 제공).
    - 두 손가락 핀치 확대/축소(100%~450%), 한 손가락 부드러운 드래그 이동(Pan), 더블 탭 확대 순환, 90° 회전 지원.
    - 기존 문장 카드와 동일한 1:1 피드 / 9:16 스토리 레이아웃의 이미지 독서 카드 생성 및 SNS/갤러리 공유 지원.
