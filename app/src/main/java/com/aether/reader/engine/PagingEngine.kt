@@ -196,6 +196,8 @@ interface PagingEngine : Closeable {
     fun sentenceBoundsAt(xPx: Int, yPx: Int): List<RectF>? = null
     fun selectionBounds(range: TextRange): List<RectF>? = null
     fun footnoteIdAt(xPx: Int, yPx: Int): String? = null
+    fun imageBitmapAt(xPx: Int, yPx: Int): Bitmap? = null
+    fun currentPageBitmapCopy(): Bitmap? = null
 
     fun setListener(listener: PagingListener?)
 }

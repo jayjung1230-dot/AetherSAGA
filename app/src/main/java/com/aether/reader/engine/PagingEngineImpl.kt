@@ -1387,6 +1387,45 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         return null
     }
 
+    override fun currentPageBitmapCopy(): Bitmap? {
+        return try {
+            val cur = pool.acquire(BitmapPool.Slot.CURRENT)
+            if (cur.isRecycled) null else cur.copy(Bitmap.Config.ARGB_8888, false)
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    override fun imageBitmapAt(xPx: Int, yPx: Int): Bitmap? {
+        if (isImageBased) return currentPageBitmapCopy()
+        val (lay, off) = offsetAt(xPx, yPx) ?: return null
+        val sp = lay.text as? android.text.Spanned ?: return null
+        val s = (off - 3).coerceAtLeast(0)
+        val e = (off + 3).coerceAtMost(sp.length)
+        if (s >= e) return null
+        val spans = sp.getSpans(s, e, BookImageSpan::class.java) ?: return null
+        val slopPx = ((viewport?.dpi ?: 160) / 160f * 16f).coerceAtLeast(14f)
+        for (imgSpan in spans) {
+            if (imgSpan.isInline || imgSpan.bitmap.isRecycled) continue
+            val st = sp.getSpanStart(imgSpan)
+            val en = sp.getSpanEnd(imgSpan)
+            if (st < 0 || en <= st) continue
+            val rects = selectionBounds(TextRange(lay.chapter, st.toLong(), en.toLong(), "")) ?: continue
+            val hit = rects.any { r ->
+                xPx >= (r.left - slopPx) && xPx <= (r.right + slopPx) &&
+                    yPx >= (r.top - slopPx) && yPx <= (r.bottom + slopPx)
+            }
+            if (hit) {
+                return try {
+                    imgSpan.bitmap.copy(Bitmap.Config.ARGB_8888, false)
+                } catch (_: Throwable) {
+                    imgSpan.bitmap
+                }
+            }
+        }
+        return null
+    }
+
     override fun extendSelection(range: TextRange, toXPx: Int, toYPx: Int): TextRange {
         val cObj = container
         if (isImageBased && cObj != null) {

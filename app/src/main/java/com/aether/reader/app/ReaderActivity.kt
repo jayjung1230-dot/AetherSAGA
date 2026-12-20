@@ -1393,6 +1393,24 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     override fun onLongPress(x: Int, y: Int) {
+        // Option A: EPUB/HTML inline block images -> immediate Kindle zoom & card share menu
+        if (!engine.isImageBased) {
+            val imgBmp = engine.imageBitmapAt(x, y)
+            if (imgBmp != null) {
+                showImageActionMenu(imgBmp)
+                return
+            }
+        } else {
+            // CBZ/CBR/ZIP comic pages -> immediate image zoom & card share menu
+            val fmt = (book?.format ?: File(path).extension).uppercase()
+            if (fmt == "CBZ" || fmt == "CBR" || fmt == "ZIP") {
+                val pageBmp = engine.currentPageBitmapCopy()
+                if (pageBmp != null) {
+                    showImageActionMenu(pageBmp)
+                    return
+                }
+            }
+        }
         val r = engine.hitTest(x, y) ?: return
         selectionAnchorRange = r
         currentSelectionRange = r
@@ -1401,6 +1419,49 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             showSelectionMenu(r)
         } else {
             showSelectionBar(r, continuingHint = false)
+        }
+    }
+
+    private fun showImageActionMenu(imageBitmap: Bitmap) {
+        val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
+        val bTitle = (book?.title?.ifBlank { null } ?: engine.bookTitle.ifBlank { null } ?: File(path).nameWithoutExtension)
+        val bAuthor = book?.author?.ifBlank { null } ?: engine.bookAuthor
+
+        val optZoom = L10n.t("🔍 이미지 확대 보기 (킨들 모드)", "🔍 Zoom Image (Kindle Mode)")
+        val optShareCard = L10n.t("📢 이미지 독서 카드 공유", "📢 Share as Image Reading Card")
+        val optSaveRaw = L10n.t("💾 원본 이미지 갤러리 저장", "💾 Save Original Image to Gallery")
+        val optCancel = L10n.t("취소", "Cancel")
+
+        val options = listOf(optZoom, optShareCard, optSaveRaw, optCancel)
+        listDialog(L10n.t("🖼 이미지 옵션", "🖼 Image Options"), options) { idx ->
+            when (options[idx]) {
+                optZoom -> com.aether.reader.features.viewer.ImageZoomDialog.show(
+                    activity = this,
+                    sourceBitmap = imageBitmap,
+                    bookTitle = bTitle,
+                    isEink = !isLcd,
+                    onShareCard = { orientedBmp ->
+                        com.aether.reader.features.share.ImageCardRenderer.showImageShareDialog(
+                            activity = this,
+                            bookTitle = bTitle,
+                            bookAuthor = bAuthor,
+                            imageBitmap = orientedBmp,
+                            isEink = !isLcd
+                        )
+                    },
+                    onSaveRaw = { orientedBmp ->
+                        com.aether.reader.features.share.ImageCardRenderer.saveRawImageToGallery(this, orientedBmp)
+                    }
+                )
+                optShareCard -> com.aether.reader.features.share.ImageCardRenderer.showImageShareDialog(
+                    activity = this,
+                    bookTitle = bTitle,
+                    bookAuthor = bAuthor,
+                    imageBitmap = imageBitmap,
+                    isEink = !isLcd
+                )
+                optSaveRaw -> com.aether.reader.features.share.ImageCardRenderer.saveRawImageToGallery(this, imageBitmap)
+            }
         }
     }
 
@@ -1574,9 +1635,15 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val optCopy = L10n.t("텍스트 복사 (Copy)", "Copy Text")
         val optFootnote = L10n.t("인라인 각주/미주 보기 (Footnote)", "View Footnote")
         val optShare = L10n.t("문장 공유하기 (이메일 · SNS)", "Share Quote (Email · SNS)")
+        val optPageZoom = L10n.t("🔍 현재 페이지 확대 보기 (킨들 모드)", "🔍 Zoom Page (Kindle Mode)")
+        val optPageCard = L10n.t("📢 현재 페이지 이미지 카드 공유", "📢 Share Page as Image Card")
         val optCancel = L10n.t("취소", "Cancel")
 
         val menuItems = ArrayList<String>()
+        if (engine.isImageBased) {
+            menuItems += optPageZoom
+            menuItems += optPageCard
+        }
         menuItems += optSolid
         menuItems += optDotted
         menuItems += optBg
@@ -1595,6 +1662,33 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             clearAllSelection()
             val label = menuItems[idx]
             when (label) {
+                optPageZoom -> {
+                    val bmp = engine.currentPageBitmapCopy()
+                    if (bmp != null) {
+                        val bTitle = (book?.title?.ifBlank { null } ?: engine.bookTitle.ifBlank { null } ?: File(path).nameWithoutExtension)
+                        val bAuthor = book?.author?.ifBlank { null } ?: engine.bookAuthor
+                        com.aether.reader.features.viewer.ImageZoomDialog.show(
+                            activity = this,
+                            sourceBitmap = bmp,
+                            bookTitle = bTitle,
+                            isEink = !isLcd,
+                            onShareCard = { oriented ->
+                                com.aether.reader.features.share.ImageCardRenderer.showImageShareDialog(this, bTitle, bAuthor, oriented, !isLcd)
+                            },
+                            onSaveRaw = { oriented ->
+                                com.aether.reader.features.share.ImageCardRenderer.saveRawImageToGallery(this, oriented)
+                            }
+                        )
+                    }
+                }
+                optPageCard -> {
+                    val bmp = engine.currentPageBitmapCopy()
+                    if (bmp != null) {
+                        val bTitle = (book?.title?.ifBlank { null } ?: engine.bookTitle.ifBlank { null } ?: File(path).nameWithoutExtension)
+                        val bAuthor = book?.author?.ifBlank { null } ?: engine.bookAuthor
+                        com.aether.reader.features.share.ImageCardRenderer.showImageShareDialog(this, bTitle, bAuthor, bmp, !isLcd)
+                    }
+                }
                 optSolid -> saveHighlight(r, 0, "")
                 optDotted -> saveHighlight(r, 1, "")
                 optBg -> saveHighlight(r, 2, "")

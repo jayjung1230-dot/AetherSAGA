@@ -14,7 +14,9 @@ import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -298,6 +300,8 @@ object FolderPickerHelper {
         var suppressSearchRender = false
         var cachedDirPath: String? = null
         var cachedRawFiles: Array<File> = emptyArray()
+        var renderGen = 0
+        var pickerDismissed = false
         val searchDebounceHandler = android.os.Handler(android.os.Looper.getMainLooper())
         var searchDebounceRunnable: Runnable? = null
 
@@ -311,6 +315,7 @@ object FolderPickerHelper {
         }
 
         fun performRender(dir: File) {
+            val myGen = ++renderGen
             val dirChanged = (cachedDirPath != dir.absolutePath)
             currentDir = dir
             pathTv.text = "📂 " + dir.absolutePath
@@ -442,18 +447,57 @@ object FolderPickerHelper {
                         }
                     }
                 }
-                val icon = TextView(context).apply {
-                    text = when (f.extension.lowercase(Locale.ROOT)) {
-                        "pdf" -> "📕 "
-                        "epub" -> "📘 "
-                        "cbz", "cbr" -> "🎨 "
-                        "docx", "odt" -> "📝 "
-                        "html", "htm" -> "🌐 "
-                        "ttf", "otf", "woff", "woff2" -> "🔤 "
-                        else -> "📄 "
-                    }
-                    textSize = 14f
+                val fallbackEmoji = when (f.extension.lowercase(Locale.ROOT)) {
+                    "pdf" -> "📕"
+                    "epub" -> "📘"
+                    "cbz", "cbr", "zip" -> "🎨"
+                    "docx", "odt" -> "📝"
+                    "html", "htm" -> "🌐"
+                    "ttf", "otf", "woff", "woff2" -> "🔤"
+                    else -> "📄"
                 }
+
+                val leadingView: View = if (com.aether.reader.features.library.PickerCoverThumbnailer.supportsPreview(f)) {
+                    val thumbFrame = FrameLayout(context).apply {
+                        background = cardDrawable(ReaderTheme.EINK_PAPER, 4, ReaderTheme.EINK_BORDER, dp(1).coerceAtLeast(1))
+                        setPadding(dp(1), dp(1), dp(1), dp(1))
+                    }
+                    val emojiTv = TextView(context).apply {
+                        text = fallbackEmoji
+                        textSize = 15f
+                        gravity = Gravity.CENTER
+                    }
+                    val thumbIv = ImageView(context).apply {
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        visibility = View.GONE
+                    }
+                    thumbFrame.addView(emojiTv, FrameLayout.LayoutParams(-1, -1))
+                    thumbFrame.addView(thumbIv, FrameLayout.LayoutParams(-1, -1))
+
+                    val cachedBmp = com.aether.reader.features.library.PickerCoverThumbnailer.getCached(f)
+                    if (cachedBmp != null) {
+                        thumbIv.setImageBitmap(cachedBmp)
+                        thumbIv.visibility = View.VISIBLE
+                        emojiTv.visibility = View.GONE
+                    } else {
+                        com.aether.reader.features.library.PickerCoverThumbnailer.loadAsync(
+                            file = f,
+                            isStillValid = { !pickerDismissed && renderGen == myGen },
+                            onLoaded = { bmp ->
+                                thumbIv.setImageBitmap(bmp)
+                                thumbIv.visibility = View.VISIBLE
+                                emojiTv.visibility = View.GONE
+                            }
+                        )
+                    }
+                    thumbFrame
+                } else {
+                    TextView(context).apply {
+                        text = "$fallbackEmoji "
+                        textSize = 14f
+                    }
+                }
+
                 val nameCol = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
                 }
@@ -473,7 +517,11 @@ object FolderPickerHelper {
                 nameCol.addView(nameTv)
                 nameCol.addView(sizeTv)
 
-                row.addView(icon)
+                if (com.aether.reader.features.library.PickerCoverThumbnailer.supportsPreview(f)) {
+                    row.addView(leadingView, LinearLayout.LayoutParams(dp(36), dp(50)).apply { rightMargin = dp(10) })
+                } else {
+                    row.addView(leadingView)
+                }
                 row.addView(nameCol, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
 
                 val selectBadge = TextView(context).apply {
@@ -572,6 +620,8 @@ object FolderPickerHelper {
         }
 
         dlg.showWithOptimalWidth(context, enforceBalancedMargins = true, onDismiss = {
+            pickerDismissed = true
+            renderGen++
             searchDebounceRunnable?.let { searchDebounceHandler.removeCallbacks(it) }
         })
     }
