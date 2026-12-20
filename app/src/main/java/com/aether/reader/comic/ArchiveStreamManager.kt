@@ -375,6 +375,57 @@ class ArchiveStreamManager(
     }
 
     /**
+     * Renders a single comic page into a specific half-viewport slot for 2-page spread viewing.
+     * [alignRight] = true aligns the page flush to the right edge (left half touching center spine);
+     * [alignRight] = false aligns flush to the left edge (right half touching center spine).
+     */
+    fun renderPageIntoSlot(
+        pageIndex: Int,
+        targetBmp: Bitmap,
+        slotRect: android.graphics.RectF,
+        alignRight: Boolean,
+        enhanceEink: Boolean
+    ): Boolean {
+        if (pageIndex !in pages.indices) return false
+        val slotW = slotRect.width().coerceAtLeast(1f)
+        val slotH = slotRect.height().coerceAtLeast(1f)
+
+        val decoded = SubsampledBitmapDecoder.decodeStreamSubsampled(
+            streamProvider = { openPageStream(pageIndex) },
+            reqWidth = slotW.toInt().coerceAtLeast(100),
+            reqHeight = slotH.toInt().coerceAtLeast(100),
+            preferRgb565 = true
+        ) ?: return false
+
+        var processed = decoded
+        try {
+            processed = SubsampledBitmapDecoder.autoCropMargins(decoded)
+            if (enhanceEink) {
+                val enhanced = SubsampledBitmapDecoder.applyEinkContrastBoost(processed)
+                if (enhanced !== processed && processed !== decoded && !processed.isRecycled) {
+                    processed.recycle()
+                }
+                processed = enhanced
+            }
+            val pw = processed.width.toFloat().coerceAtLeast(1f)
+            val ph = processed.height.toFloat().coerceAtLeast(1f)
+            val scale = minOf(slotW / pw, slotH / ph)
+            val dw = pw * scale
+            val dh = ph * scale
+            val dstLeft = if (alignRight) (slotRect.right - dw) else slotRect.left
+            val dstTop = slotRect.top + (slotH - dh) / 2f
+            val dst = android.graphics.RectF(dstLeft, dstTop, dstLeft + dw, dstTop + dh)
+            android.graphics.Canvas(targetBmp).drawBitmap(
+                processed, null, dst, android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+            )
+            return true
+        } finally {
+            if (processed !== decoded && !processed.isRecycled) processed.recycle()
+            if (!decoded.isRecycled) decoded.recycle()
+        }
+    }
+
+    /**
      * Extracts and downsamples the first natural-sorted page as a 300x420 cover thumbnail.
      */
     fun extractFastCoverBytes(isEink: Boolean): ByteArray? {

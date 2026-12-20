@@ -208,10 +208,13 @@ object BookMetadataEditorDialog {
                     val finalCoverPath = withContext(Dispatchers.IO) {
                         val picked = pendingCoverFile
                         val storedCover = when {
-                            clearCoverRequested -> null
+                            clearCoverRequested -> {
+                                app.covers.delete(book.path)
+                                null
+                            }
                             picked != null && picked.exists() && picked.length() > 0L -> {
                                 try {
-                                    app.covers.store(book.path, picked.readBytes())
+                                    app.covers.storeFile(book.path, picked)
                                 } catch (_: Throwable) {
                                     pendingCoverPath
                                 }

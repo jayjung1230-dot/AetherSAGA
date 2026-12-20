@@ -66,8 +66,12 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
 
 ## 🌟 Highlighted Special Features
 
-### ✨ 0-0. Metadata Editor, EPUB Code/Quote Blocks, PDF Text Search/Copy, Highlights Search & Nested TOC (Ver. 2.9)
-* **Book Metadata Direct Editor (`features/library/BookMetadataEditorDialog.kt`)**: Long-press any book in the library to edit its title, author, or assign/reset a custom cover image (with `inJustDecodeBounds` low-memory subsampling, automatic `highlights` metadata sync, and instant `thumbCache` invalidation).
+### ✨ 0-0. 2-Page Comic/PDF Spread (RTL/LTR + Shift), Metadata Editor, EPUB Code/Quote Blocks, PDF Text Search/Copy, Highlights Search & Nested TOC (Ver. 2.9)
+* **2-Page Facing Spread for Comics (`CBZ/CBR/ZIP`) & Scanned Manga `PDF` (`SpreadPairingHelper`, `PdfAndCbzContainers.kt`)**:
+  * Automatic 2-page facing spread (`AUTO` on wide LCD/OLED tablets, foldables & landscape; `DOUBLE` / `SINGLE` overrides) with spine-flush alignment and automatic solo display for already-merged wide spreads (`w > h * 1.15f`).
+  * Full **RTL (Right-to-Left Japanese Manga)** vs **LTR (Left-to-Right Korean/Western)** page pairing (`[N+1 | N]` vs `[N | N+1]`) and inverted tap/swipe navigation across `CBZ`, `CBR`, `ZIP`, and `PDF`.
+  * **Cover Solo + 1-Tap `[⇄ +1p Shift]` Alignment** and **Per-Book Settings Memory** (each comic/PDF remembers its own direction, 1-page/2-page mode, and spread shift).
+* **Book Metadata Direct Editor (`features/library/BookMetadataEditorDialog.kt`)**: Long-press any book in the library to edit its title, author, or assign/reset a custom cover image (with OOM-safe disk subsampling `CoverCache.storeFile`, automatic `highlights` metadata sync, and instant `thumbCache` invalidation).
 * **EPUB Technical Code Blocks & Editorial Blockquotes (`BookTableSpan.kt`, `EpubContainer.kt`)**: Native `CodeBlockSpan` (monospace font, luminance-adaptive shaded box + left accent bar for both E-Ink/Light and Dark/OLED Black themes) and `BookQuoteSpan` (vertical bar + indent + italic) preserve indentation and line breaks in technical books and essays.
 * **Zero-Dependency PDF Text Layer Search & Real Text Copy (`PdfTextExtractor.kt`, `PdfAndCbzContainers.kt`)**: Pure-Kotlin PDF `FlateDecode` & uncompressed stream parser (`Tj`/`TJ`/`'`/`"` + `ToUnicode` CMap) with non-blocking background cache warm-up (`warmTextCacheAsync()`), unlocking keyword search and real text copy in PDFs without native binaries.
 * **Highlights Archive Live Search & Nested EPUB TOC (`LibraryActivity.kt`, `EpubContainer.kt`)**: Real-time keyword search bar in the global highlights archive (synchronized with E-Ink `DottedDividerView` visibility) and depth-indented (`"  └ "`) nested NCX `<navPoint>` Table of Contents.

@@ -367,11 +367,28 @@ object Containers {
             } catch (_: Exception) {}
         }
 
-        val appPrefs = (context?.applicationContext as? com.aether.reader.App)?.prefs
-        val pdfMode = appPrefs?.pdfLayoutMode ?: "AUTO_CROP"
+        val appCtx = context?.applicationContext as? com.aether.reader.App
+        val appPrefs = appCtx?.prefs
+        val dm = context?.resources?.displayMetrics
+        val isWideScreen = dm != null && dm.widthPixels >= (dm.heightPixels * 0.90f)
+        val isLcdDisplay = appCtx?.isLcdMode() ?: false
+
+        val pdfMode = appPrefs?.getBookPdfLayoutMode(cleanPath, appPrefs.pdfLayoutMode) ?: "AUTO_CROP"
+        val pdfDir = appPrefs?.getBookDirection(cleanPath, appPrefs.pdfDirection) ?: "LTR"
+        val pdfCoverSingle = appPrefs?.getBookCoverSingle(cleanPath, appPrefs.pdfCoverSingle) ?: true
+        val pdfShift = appPrefs?.getBookSpreadShift(cleanPath) ?: false
         val pdfBoostProvider: () -> Boolean = { appPrefs?.pdfContrastBoost ?: false }
+
         val comicSplit = appPrefs?.comicSplitMode ?: "AUTO_SPLIT"
-        val comicDir = appPrefs?.comicDirection ?: "LTR"
+        val comicDir = appPrefs?.getBookDirection(cleanPath, appPrefs.comicDirection) ?: "LTR"
+        val comicDoublePref = appPrefs?.getBookDoublePageMode(cleanPath, appPrefs.comicDoublePageMode) ?: "AUTO"
+        val comicUseDouble = when (comicDoublePref) {
+            "DOUBLE" -> true
+            "SINGLE" -> false
+            else -> isLcdDisplay && isWideScreen
+        }
+        val comicCoverSingle = appPrefs?.getBookCoverSingle(cleanPath, appPrefs.comicCoverSingle) ?: true
+        val comicShift = appPrefs?.getBookSpreadShift(cleanPath) ?: false
         val comicBoostProvider: () -> Boolean = { appPrefs?.comicContrastBoost ?: true }
 
         // Zero-Copy ParcelFileDescriptor path for PDFs opened via SAF content:// URI
@@ -383,7 +400,7 @@ object Containers {
                     val rawName = hintTitle?.takeIf { it.isNotBlank() } ?: resolvedDisplayName.ifBlank {
                         try { URLDecoder.decode(uri.lastPathSegment ?: "Document.pdf", "UTF-8") } catch (_: Exception) { "Document.pdf" }
                     }.substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.')
-                    return PdfContainer(pfd, rawName, pdfMode, pdfBoostProvider)
+                    return PdfContainer(pfd, rawName, pdfMode, pdfBoostProvider, "", pdfDir, pdfCoverSingle, pdfShift)
                 }
             } catch (_: Throwable) {
                 // Fall through to cached file copy if direct descriptor fails on specific cloud/SAF provider
@@ -429,9 +446,12 @@ object Containers {
                 BookFormat.PDF -> {
                     val f = File(actualPath)
                     val pfd = ParcelFileDescriptor.open(f, ParcelFileDescriptor.MODE_READ_ONLY)
-                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoostProvider, actualPath)
+                    PdfContainer(pfd, cleanTitle, pdfMode, pdfBoostProvider, actualPath, pdfDir, pdfCoverSingle, pdfShift)
                 }
-                BookFormat.CBZ, BookFormat.CBR -> CbzContainer(actualPath, cleanTitle, comicSplit, comicDir, comicBoostProvider)
+                BookFormat.CBZ, BookFormat.CBR -> CbzContainer(
+                    actualPath, cleanTitle, comicSplit, comicDir, comicBoostProvider,
+                    doublePage = comicUseDouble, coverSingle = comicCoverSingle, spreadShift = comicShift
+                )
                 BookFormat.MOBI, BookFormat.AZW3 -> MobiContainer(actualPath, cleanTitle, enc)
                 BookFormat.MD -> TxtContainer(actualPath, true, enc, cleanTitle)
                 BookFormat.DOCX -> DocxContainer(actualPath, cleanTitle)

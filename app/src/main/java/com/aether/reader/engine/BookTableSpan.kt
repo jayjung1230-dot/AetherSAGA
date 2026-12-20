@@ -273,6 +273,8 @@ object EpubBlockHelper {
     private const val PUA_START = '\uE001'
     private const val PUA_SEP = '\uE002'
     private const val PUA_END = '\uE003'
+    private const val PUA_NL = '\uE004'
+    private const val PUA_SP = '\uE005'
 
     const val TABLE_SENTINEL_PREFIX = "\uE001AETHER_TBL_"
     const val TABLE_SENTINEL_SUFFIX = "\uE003"
@@ -351,30 +353,48 @@ object EpubBlockHelper {
     private val PRE_BLOCK_REGEX = Regex("""(?is)<pre\b[^>]*>(.*?)</pre>""")
     private val QUOTE_BLOCK_REGEX = Regex("""(?is)<blockquote\b[^>]*>(.*?)</blockquote>""")
 
+    private fun stripPua(s: String): String =
+        s.replace(PUA_START.toString(), "")
+            .replace(PUA_SEP.toString(), "")
+            .replace(PUA_END.toString(), "")
+            .replace(PUA_NL.toString(), "")
+            .replace(PUA_SP.toString(), "")
+
+    private fun escapeHtmlForSentinel(s: String): String =
+        s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
     /**
      * Marks `<pre>...</pre>` code blocks and `<blockquote>...</blockquote>` blocks with PUA sentinels
      * so [applyExtractedSpans] can style them cleanly for both E-Ink and LCD/OLED themes.
+     * Preserves newlines, indentation, and `<T>` generics across `Html.fromHtml()`.
      */
     fun markCodeAndQuoteBlocks(html: String): String {
         var out = html
         if (out.contains("<pre", ignoreCase = true)) {
             out = PRE_BLOCK_REGEX.replace(out) { m ->
-                val raw = m.groupValues[1]
-                    .replace(Regex("""(?is)</?code\b[^>]*>"""), "")
-                    .replace(Regex("""(?is)<br\s*/?>"""), "\n")
-                    .replace(Regex("""<[^>]+>"""), "")
-                    .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
-                    .replace(PUA_START.toString(), "").replace(PUA_END.toString(), "")
-                    .trim('\r', '\n')
-                if (raw.isBlank()) "" else "<p>${PUA_START}AETHER_CODE${PUA_SEP}${raw}${PUA_END}</p>"
+                val raw = stripPua(
+                    m.groupValues[1]
+                        .replace(Regex("""(?is)</?code\b[^>]*>"""), "")
+                        .replace(Regex("""(?is)<br\s*/?>"""), "\n")
+                        .replace(Regex("""<[^>]+>"""), "")
+                        .replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'")
+                ).replace("\r\n", "\n").replace("\r", "\n").trim('\n')
+                if (raw.isBlank()) {
+                    ""
+                } else {
+                    val protected = escapeHtmlForSentinel(raw)
+                        .replace("\n", PUA_NL.toString())
+                        .replace("\t", "${PUA_SP}${PUA_SP}${PUA_SP}${PUA_SP}")
+                        .replace(" ", PUA_SP.toString())
+                    "<p>${PUA_START}AETHER_CODE${PUA_SEP}${protected}${PUA_END}</p>"
+                }
             }
         }
         if (out.contains("<blockquote", ignoreCase = true)) {
             out = QUOTE_BLOCK_REGEX.replace(out) { m ->
-                val inner = Containers.safeFromHtml(m.groupValues[1]).toString()
-                    .replace(PUA_START.toString(), "").replace(PUA_END.toString(), "")
+                val inner = stripPua(Containers.safeFromHtml(m.groupValues[1]).toString())
                     .replace(Regex("\\s+"), " ").trim()
-                if (inner.isBlank()) "" else "<p>${PUA_START}AETHER_QUOTE${PUA_SEP}${inner}${PUA_END}</p>"
+                if (inner.isBlank()) "" else "<p>${PUA_START}AETHER_QUOTE${PUA_SEP}${escapeHtmlForSentinel(inner)}${PUA_END}</p>"
             }
         }
         return out
@@ -406,30 +426,62 @@ object EpubBlockHelper {
             ssb.replace(s, e, label)
             ssb.setSpan(FootnoteLinkSpan(noteId), s, s + label.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
-        // 3. Replace <pre><code> sentinels with shaded monospace CodeBlockSpan
+        // 3. Replace <pre><code> sentinels with shaded monospace CodeBlockSpan (strict ParagraphStyle boundaries)
         val codeRegex = Regex("""\uE001AETHER_CODE\uE002([^\uE003]+)\uE003""")
         val codeMatches = codeRegex.findAll(ssb.toString()).toList().asReversed()
         for (m in codeMatches) {
             val codeText = m.groupValues[1]
+                .replace(PUA_NL, '\n')
+                .replace(PUA_SP, ' ')
             val s = m.range.first
             val e = m.range.last + 1
-            ssb.replace(s, e, codeText)
-            val end = s + codeText.length
-            ssb.setSpan(CodeBlockSpan(), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            ssb.setSpan(TypefaceSpan("monospace"), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            ssb.setSpan(RelativeSizeSpan(0.88f), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val needLeadNl = (s > 0 && ssb[s - 1] != '\n')
+            val needTrailNl = (e < ssb.length && ssb[e] != '\n')
+            val replacement = buildString {
+                if (needLeadNl) append('\n')
+                append(codeText)
+                if (needTrailNl) append('\n')
+            }
+            ssb.replace(s, e, replacement)
+            val paraStart = if (needLeadNl) s + 1 else s
+            val textEnd = paraStart + codeText.length
+            val paraEnd = when {
+                needTrailNl -> textEnd + 1
+                textEnd < ssb.length && ssb[textEnd] == '\n' -> textEnd + 1
+                else -> textEnd
+            }
+            if (paraStart < paraEnd && paraEnd <= ssb.length) {
+                ssb.setSpan(CodeBlockSpan(), paraStart, paraEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                ssb.setSpan(TypefaceSpan("monospace"), paraStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                ssb.setSpan(RelativeSizeSpan(0.88f), paraStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
-        // 4. Replace <blockquote> sentinels with vertical-bar BookQuoteSpan
+        // 4. Replace <blockquote> sentinels with vertical-bar BookQuoteSpan (strict ParagraphStyle boundaries)
         val quoteRegex = Regex("""\uE001AETHER_QUOTE\uE002([^\uE003]+)\uE003""")
         val quoteMatches = quoteRegex.findAll(ssb.toString()).toList().asReversed()
         for (m in quoteMatches) {
             val quoteText = m.groupValues[1]
             val s = m.range.first
             val e = m.range.last + 1
-            ssb.replace(s, e, quoteText)
-            val end = s + quoteText.length
-            ssb.setSpan(BookQuoteSpan(), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            ssb.setSpan(StyleSpan(Typeface.ITALIC), s, end, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val needLeadNl = (s > 0 && ssb[s - 1] != '\n')
+            val needTrailNl = (e < ssb.length && ssb[e] != '\n')
+            val replacement = buildString {
+                if (needLeadNl) append('\n')
+                append(quoteText)
+                if (needTrailNl) append('\n')
+            }
+            ssb.replace(s, e, replacement)
+            val paraStart = if (needLeadNl) s + 1 else s
+            val textEnd = paraStart + quoteText.length
+            val paraEnd = when {
+                needTrailNl -> textEnd + 1
+                textEnd < ssb.length && ssb[textEnd] == '\n' -> textEnd + 1
+                else -> textEnd
+            }
+            if (paraStart < paraEnd && paraEnd <= ssb.length) {
+                ssb.setSpan(BookQuoteSpan(), paraStart, paraEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                ssb.setSpan(StyleSpan(Typeface.ITALIC), paraStart, textEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
         }
     }
 }

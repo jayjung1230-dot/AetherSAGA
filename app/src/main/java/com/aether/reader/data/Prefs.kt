@@ -89,13 +89,57 @@ class Prefs(ctx: Context) {
     var txtEncoding by str("txtEncoding", "AUTO") // AUTO, UTF-8, x-windows-949, EUC-KR, Shift_JIS
 
     // Comic & Manga Settings
-    var comicDirection by str("comicDirectionV2", "LTR") // LTR (default, same as EPUB/PDF), RTL (Manga), VERTICAL (Webtoon)
+    var comicDirection by str("comicDirectionV2", "LTR") // LTR (default, same as EPUB/PDF), RTL (Manga)
     var comicSplitMode by str("comicSplitMode", "AUTO_SPLIT") // AUTO_SPLIT, FIT_WIDTH, FIT_HEIGHT
+    var comicDoublePageMode by str("comicDoublePageMode", "AUTO") // AUTO (2-page on wide LCD/OLED), DOUBLE, SINGLE
+    var comicCoverSingle by bool("comicCoverSingle", true) // Keep page 1 solo so 2-3p pair cleanly
     var comicContrastBoost by bool("comicContrastBoost", true) // Gamma +2.0 and pencil line enhancement for E-Ink
 
-    // PDF Layout & E-Ink Contrast Settings
-    var pdfLayoutMode by str("pdfLayoutMode", "AUTO_CROP") // FIT_PAGE, AUTO_CROP, TWO_COLUMN, HALF_SPLIT
+    // PDF Layout, Manga Direction & E-Ink Contrast Settings
+    var pdfLayoutMode by str("pdfLayoutMode", "AUTO_CROP") // FIT_PAGE, AUTO_CROP, TWO_COLUMN, HALF_SPLIT, DOUBLE_PAGE
+    var pdfDirection by str("pdfDirection", "LTR") // LTR (default) or RTL (Japanese scanned manga PDF)
+    var pdfCoverSingle by bool("pdfCoverSingle", true) // Keep page 1 solo in DOUBLE_PAGE mode
     var pdfContrastBoost by bool("pdfContrastBoost", false) // High-contrast boost for scanned E-Ink PDFs
+
+    private fun bookSettingKey(path: String, suffix: String): String {
+        val norm = path.removePrefix("file://")
+        return "bk_${norm.hashCode().toUInt().toString(16)}_$suffix"
+    }
+
+    fun getBookDirection(path: String, fallback: String): String =
+        sp.getString(bookSettingKey(path, "dir"), fallback) ?: fallback
+
+    fun setBookDirection(path: String, dir: String) {
+        sp.edit().putString(bookSettingKey(path, "dir"), dir).apply()
+    }
+
+    fun getBookDoublePageMode(path: String, fallback: String): String =
+        sp.getString(bookSettingKey(path, "dbl"), fallback) ?: fallback
+
+    fun setBookDoublePageMode(path: String, mode: String) {
+        sp.edit().putString(bookSettingKey(path, "dbl"), mode).apply()
+    }
+
+    fun getBookCoverSingle(path: String, fallback: Boolean): Boolean =
+        sp.getBoolean(bookSettingKey(path, "cov"), fallback)
+
+    fun setBookCoverSingle(path: String, single: Boolean) {
+        sp.edit().putBoolean(bookSettingKey(path, "cov"), single).apply()
+    }
+
+    fun getBookSpreadShift(path: String): Boolean =
+        sp.getBoolean(bookSettingKey(path, "shift"), false)
+
+    fun setBookSpreadShift(path: String, shift: Boolean) {
+        sp.edit().putBoolean(bookSettingKey(path, "shift"), shift).apply()
+    }
+
+    fun getBookPdfLayoutMode(path: String, fallback: String): String =
+        sp.getString(bookSettingKey(path, "pdfm"), fallback) ?: fallback
+
+    fun setBookPdfLayoutMode(path: String, mode: String) {
+        sp.edit().putString(bookSettingKey(path, "pdfm"), mode).apply()
+    }
 
     // Display
     var boldness by int("boldness", 1)

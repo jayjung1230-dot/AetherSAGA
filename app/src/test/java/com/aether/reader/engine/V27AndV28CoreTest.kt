@@ -229,10 +229,75 @@ class V27AndV28CoreTest {
 
     @Test
     fun testEpubCodeAndQuoteBlockSentinels() {
-        val html = "<p>Intro</p><pre><code>fun main() { println(1) }</code></pre><blockquote><p>Wise quote</p></blockquote>"
+        val html = "<p>Intro</p><pre><code>val xs: List&lt;String&gt;\n    println(1)</code></pre><blockquote><p>Wise quote</p></blockquote>"
         val marked = EpubBlockHelper.markCodeAndQuoteBlocks(html)
         assertTrue("Must contain code sentinel", marked.contains("AETHER_CODE"))
-        assertTrue("Must contain code body", marked.contains("fun main()"))
+        assertTrue("Must preserve escaped generic <String>", marked.contains("&lt;String&gt;"))
+        assertTrue("Must protect newline with PUA token", marked.contains('\uE004'))
+        assertTrue("Must protect spaces with PUA token", marked.contains('\uE005'))
         assertTrue("Must contain quote sentinel", marked.contains("AETHER_QUOTE"))
+    }
+
+    @Test
+    fun testPdfPageOrderFromCatalogKids() {
+        // Page 1 is object 20, Page 2 is object 10 — /Pages /Kids defines true order [20 0 R 10 0 R]
+        val pdf = """
+            %PDF-1.4
+            1 0 obj
+            << /Type /Catalog /Pages 2 0 R >>
+            endobj
+            2 0 obj
+            << /Type /Pages /Kids [20 0 R 10 0 R] /Count 2 >>
+            endobj
+            10 0 obj
+            << /Type /Page /Parent 2 0 R /Contents 11 0 R >>
+            endobj
+            11 0 obj
+            << /Length 22 >>
+            stream
+            BT (SecondPage) Tj ET
+            endstream
+            endobj
+            20 0 obj
+            << /Type /Page /Parent 2 0 R /Contents 21 0 R >>
+            endobj
+            21 0 obj
+            << /Length 21 >>
+            stream
+            BT (FirstPage) Tj ET
+            endstream
+            endobj
+            %%EOF
+        """.trimIndent().toByteArray(Charsets.ISO_8859_1)
+        val pages = PdfTextExtractor.extractPagesTextFromBytes(pdf)
+        assertEquals(2, pages.size)
+        assertTrue("Page 0 must be FirstPage: ${pages[0]}", pages[0].contains("FirstPage"))
+        assertTrue("Page 1 must be SecondPage: ${pages[1]}", pages[1].contains("SecondPage"))
+    }
+
+    @Test
+    fun testSpreadPairingRtlLtrShiftAndWideSolo() {
+        // 1. RTL Japanese manga with cover solo: [0], [2|1], [4|3], [5]
+        val rtlCover = SpreadPairingHelper.buildDoublePageSlots(6, isRtl = true, coverSingle = true, shiftOne = false)
+        assertEquals(4, rtlCover.size)
+        assertEquals(SpreadSlot(0, -1), rtlCover[0])
+        assertEquals(SpreadSlot(2, 1), rtlCover[1]) // Left=page 3 (idx 2), Right=page 2 (idx 1)
+        assertEquals(SpreadSlot(4, 3), rtlCover[2])
+        assertEquals(SpreadSlot(5, -1), rtlCover[3])
+
+        // 2. RTL with +1p shift: [1|0], [3|2], [5|4]
+        val rtlShifted = SpreadPairingHelper.buildDoublePageSlots(6, isRtl = true, coverSingle = true, shiftOne = true)
+        assertEquals(3, rtlShifted.size)
+        assertEquals(SpreadSlot(1, 0), rtlShifted[0])
+        assertEquals(SpreadSlot(3, 2), rtlShifted[1])
+        assertEquals(SpreadSlot(5, 4), rtlShifted[2])
+
+        // 3. LTR with wide spread on page index 2: [0], [1], [2(wide)], [3|4]
+        val ltrWide = SpreadPairingHelper.buildDoublePageSlots(5, isRtl = false, coverSingle = true, shiftOne = false) { it == 2 }
+        assertEquals(4, ltrWide.size)
+        assertEquals(SpreadSlot(0, -1), ltrWide[0])
+        assertEquals(SpreadSlot(1, -1), ltrWide[1])
+        assertEquals(SpreadSlot(2, -1), ltrWide[2])
+        assertEquals(SpreadSlot(3, 4), ltrWide[3])
     }
 }

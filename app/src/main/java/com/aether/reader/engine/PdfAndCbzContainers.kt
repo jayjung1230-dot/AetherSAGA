@@ -34,12 +34,66 @@ import java.util.zip.ZipFile
 
 
 /**
+ * Pure-Kotlin 2-page spread pairing engine shared by [CbzContainer] and [PdfContainer].
+ * Handles LTR (left-to-right) and RTL (right-to-left Japanese manga) ordering,
+ * solo cover page + 1-page shift toggle (`coverSingle xor shiftOne`), and automatic solo display
+ * of already-merged wide spread images so 2-page action spreads never get squished.
+ */
+data class SpreadSlot(
+    val leftPage: Int,
+    val rightPage: Int = -1,
+    val halfPart: Int = 0 // 0=full/pair, 1=left-half split, 2=right-half split
+)
+
+object SpreadPairingHelper {
+    fun buildDoublePageSlots(
+        pageCount: Int,
+        isRtl: Boolean,
+        coverSingle: Boolean,
+        shiftOne: Boolean,
+        isWidePage: (Int) -> Boolean = { false }
+    ): List<SpreadSlot> {
+        if (pageCount <= 0) return emptyList()
+        val out = ArrayList<SpreadSlot>(pageCount)
+        val firstSolo = coverSingle xor shiftOne
+        var i = 0
+        while (i < pageCount) {
+            if (i == 0 && firstSolo) {
+                out += SpreadSlot(leftPage = 0, rightPage = -1)
+                i++
+                continue
+            }
+            if (isWidePage(i)) {
+                out += SpreadSlot(leftPage = i, rightPage = -1)
+                i++
+                continue
+            }
+            if (i + 1 < pageCount && !isWidePage(i + 1)) {
+                if (isRtl) {
+                    // RTL (Japanese Manga): read right page (i) first, then left page (i+1)
+                    out += SpreadSlot(leftPage = i + 1, rightPage = i)
+                } else {
+                    // LTR (Korean/Western): read left page (i) first, then right page (i+1)
+                    out += SpreadSlot(leftPage = i, rightPage = i + 1)
+                }
+                i += 2
+            } else {
+                out += SpreadSlot(leftPage = i, rightPage = -1)
+                i++
+            }
+        }
+        return out
+    }
+}
+
+/**
  * Native Android PdfRenderer container for zero-dependency, low-memory PDF viewing.
  * Supports:
  * - FIT_PAGE: standard full page fit
  * - AUTO_CROP: automatic white-margin detection & zoom (25-35% larger text on 6" E-Ink)
  * - HALF_SPLIT: top/bottom half split with 8% seam overlap
  * - TWO_COLUMN: 4-quadrant split (Left-Top -> Left-Bottom -> Right-Top -> Right-Bottom) for 2-column papers
+ * - DOUBLE_PAGE: 2-page facing spread (LTR / RTL manga ordering + cover solo / +1p shift)
  * - E-Ink scan contrast booster
  */
 class PdfContainer(
@@ -47,7 +101,10 @@ class PdfContainer(
     override val title: String,
     private val layoutMode: String = "AUTO_CROP",
     private val contrastBoostProvider: () -> Boolean = { false },
-    private val sourcePath: String = ""
+    private val sourcePath: String = "",
+    private val direction: String = "LTR",
+    private val coverSingle: Boolean = true,
+    private val spreadShift: Boolean = false
 ) : BookContainer {
     private val renderer: PdfRenderer = try {
         PdfRenderer(pfd)
@@ -59,13 +116,45 @@ class PdfContainer(
         throw IllegalStateException("손상되었거나 읽을 수 없는 PDF 파일입니다.")
     }
 
-    private data class PdfSlice(val rawPage: Int, val subLabel: String, val rx0: Float, val ry0: Float, val rx1: Float, val ry1: Float)
+    private data class PdfSlice(
+        val rawPage: Int,
+        val subLabel: String,
+        val rx0: Float,
+        val ry0: Float,
+        val rx1: Float,
+        val ry1: Float,
+        val secondRawPage: Int = -1 // >= 0 in DOUBLE_PAGE mode: rawPage=LEFT, secondRawPage=RIGHT
+    )
     private val inkBoundsCache = android.util.LruCache<Int, RectF>(24)
     private val slices: List<PdfSlice> = buildSlices()
 
     private fun buildSlices(): List<PdfSlice> {
         val count = renderer.pageCount
         if (count <= 0) return emptyList()
+        if (layoutMode == "DOUBLE_PAGE") {
+            val isRtl = (direction == "RTL")
+            val slots = SpreadPairingHelper.buildDoublePageSlots(
+                pageCount = count,
+                isRtl = isRtl,
+                coverSingle = coverSingle,
+                shiftOne = spreadShift,
+                isWidePage = { idx ->
+                    try {
+                        renderer.openPage(idx).use { p -> p.height > 0 && p.width > (p.height * 1.15f) }
+                    } catch (_: Throwable) { false }
+                }
+            )
+            return slots.map { s ->
+                if (s.rightPage >= 0) {
+                    val pMin = minOf(s.leftPage, s.rightPage) + 1
+                    val pMax = maxOf(s.leftPage, s.rightPage) + 1
+                    val dirTag = if (isRtl) "우→좌" else "좌→우"
+                    PdfSlice(s.leftPage, "${pMin}–${pMax}p $dirTag", 0f, 0f, 1f, 1f, secondRawPage = s.rightPage)
+                } else {
+                    PdfSlice(s.leftPage, "", 0f, 0f, 1f, 1f, secondRawPage = -1)
+                }
+            }
+        }
         val out = ArrayList<PdfSlice>(count * 2)
         for (p in 0 until count) {
             when (layoutMode) {
@@ -92,7 +181,11 @@ class PdfContainer(
     override val isImageBased: Boolean = true
     override val chapters: List<ChapterInfo> = if (slices.isNotEmpty()) {
         slices.mapIndexed { idx, s ->
-            val label = if (s.subLabel.isEmpty()) "페이지 ${s.rawPage + 1}" else "페이지 ${s.rawPage + 1} (${s.subLabel})"
+            val label = when {
+                s.secondRawPage >= 0 -> "페이지 ${s.subLabel}"
+                s.subLabel.isEmpty() -> "페이지 ${s.rawPage + 1}"
+                else -> "페이지 ${s.rawPage + 1} (${s.subLabel})"
+            }
             ChapterInfo(idx, label, 1000L)
         }
     } else {
@@ -125,6 +218,13 @@ class PdfContainer(
             warmTextCacheAsync()
             return null
         }
+        if (s.secondRawPage >= 0) {
+            val firstIdx = if (direction == "RTL") s.secondRawPage else s.rawPage
+            val secondIdx = if (direction == "RTL") s.rawPage else s.secondRawPage
+            val t1 = list.getOrNull(firstIdx)?.trim().orEmpty()
+            val t2 = list.getOrNull(secondIdx)?.trim().orEmpty()
+            return listOf(t1, t2).filter { it.isNotEmpty() }.joinToString("\n").takeIf { it.isNotEmpty() }
+        }
         return list.getOrNull(s.rawPage)?.trim()?.takeIf { it.isNotEmpty() }
     }
 
@@ -139,7 +239,18 @@ class PdfContainer(
 
     override fun chapterText(index: Int): String {
         val s = slices.getOrNull(index) ?: return "[PDF Page ${index + 1}]"
-        val realText = ensureExtractedTexts().getOrNull(s.rawPage)?.trim().orEmpty()
+        val texts = ensureExtractedTexts()
+        if (s.secondRawPage >= 0) {
+            val firstIdx = if (direction == "RTL") s.secondRawPage else s.rawPage
+            val secondIdx = if (direction == "RTL") s.rawPage else s.secondRawPage
+            val combined = listOf(
+                texts.getOrNull(firstIdx)?.trim().orEmpty(),
+                texts.getOrNull(secondIdx)?.trim().orEmpty()
+            ).filter { it.isNotEmpty() }.joinToString("\n")
+            if (combined.isNotEmpty()) return combined
+            return "[PDF Pages ${s.subLabel} / $rawPageCount]"
+        }
+        val realText = texts.getOrNull(s.rawPage)?.trim().orEmpty()
         if (realText.isNotEmpty()) return realText
         return if (s.subLabel.isEmpty()) "[PDF Page ${s.rawPage + 1} / $rawPageCount]"
         else "[PDF Page ${s.rawPage + 1} (${s.subLabel}) / $rawPageCount]"
@@ -214,6 +325,78 @@ class PdfContainer(
             return false
         }
         return try {
+            val isDarkBg = (bgColor == Color.BLACK || bgColor == 0xFF121212.toInt() || bgColor == 0xFF141416.toInt())
+            val contrastBoost = contrastBoostProvider()
+            val filterPaint = if (contrastBoost || isDarkBg) {
+                val cm = ColorMatrix()
+                if (contrastBoost) {
+                    val c = 1.38f
+                    val t = -48f
+                    cm.postConcat(ColorMatrix(floatArrayOf(
+                        c, 0f, 0f, 0f, t,
+                        0f, c, 0f, 0f, t,
+                        0f, 0f, c, 0f, t,
+                        0f, 0f, 0f, 1f, 0f
+                    )))
+                }
+                if (isDarkBg) {
+                    cm.postConcat(ColorMatrix(floatArrayOf(
+                        -1f,  0f,  0f, 0f, 255f,
+                         0f, -1f,  0f, 0f, 255f,
+                         0f,  0f, -1f, 0f, 255f,
+                         0f,  0f,  0f, 1f,   0f
+                    )))
+                }
+                Paint().apply { colorFilter = ColorMatrixColorFilter(cm) }
+            } else null
+
+            // DOUBLE_PAGE mode: draw rawPage on LEFT half (flush to center spine) and secondRawPage on RIGHT half
+            if (slice.secondRawPage in 0 until renderer.pageCount) {
+                val vw = targetBmp.width.toFloat()
+                val vh = targetBmp.height.toFloat()
+                val halfW = vw / 2f
+                fun renderHalf(canvasTarget: Bitmap, rawIdx: Int, slotLeft: Float, slotRight: Float, alignRight: Boolean) {
+                    renderer.openPage(rawIdx).use { page ->
+                        val pw = page.width.toFloat().coerceAtLeast(1f)
+                        val ph = page.height.toFloat().coerceAtLeast(1f)
+                        val slotW = (slotRight - slotLeft).coerceAtLeast(1f)
+                        val scale = minOf(slotW / pw, vh / ph)
+                        val dw = pw * scale
+                        val dh = ph * scale
+                        val dstX = if (alignRight) (slotRight - dw) else slotLeft
+                        val dstY = (vh - dh) / 2f
+                        val m = Matrix().apply {
+                            postScale(scale, scale)
+                            postTranslate(dstX, dstY)
+                        }
+                        val clip = android.graphics.Rect(
+                            dstX.toInt().coerceIn(0, canvasTarget.width),
+                            dstY.toInt().coerceIn(0, canvasTarget.height),
+                            (dstX + dw).toInt().coerceIn(0, canvasTarget.width),
+                            (dstY + dh).toInt().coerceIn(0, canvasTarget.height)
+                        )
+                        page.render(canvasTarget, clip, m, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    }
+                }
+                if (targetBmp.config == Bitmap.Config.ARGB_8888 && filterPaint == null) {
+                    targetBmp.eraseColor(Color.WHITE)
+                    renderHalf(targetBmp, slice.rawPage, 0f, halfW, alignRight = true)
+                    renderHalf(targetBmp, slice.secondRawPage, halfW, vw, alignRight = false)
+                } else {
+                    val tmp = Bitmap.createBitmap(targetBmp.width, targetBmp.height, Bitmap.Config.ARGB_8888)
+                    try {
+                        tmp.eraseColor(Color.WHITE)
+                        renderHalf(tmp, slice.rawPage, 0f, halfW, alignRight = true)
+                        renderHalf(tmp, slice.secondRawPage, halfW, vw, alignRight = false)
+                        targetBmp.eraseColor(if (isDarkBg) bgColor else Color.WHITE)
+                        Canvas(targetBmp).drawBitmap(tmp, 0f, 0f, filterPaint)
+                    } finally {
+                        if (!tmp.isRecycled) tmp.recycle()
+                    }
+                }
+                return true
+            }
+
             targetBmp.eraseColor(Color.WHITE)
             renderer.openPage(slice.rawPage).use { page ->
                 val vw = targetBmp.width.toFloat()
@@ -238,30 +421,6 @@ class PdfContainer(
                     (dstX + dw).toInt().coerceIn(0, targetBmp.width),
                     (dstY + dh).toInt().coerceIn(0, targetBmp.height)
                 )
-                val isDarkBg = (bgColor == Color.BLACK || bgColor == 0xFF121212.toInt() || bgColor == 0xFF141416.toInt())
-                val contrastBoost = contrastBoostProvider()
-                val filterPaint = if (contrastBoost || isDarkBg) {
-                    val cm = ColorMatrix()
-                    if (contrastBoost) {
-                        val c = 1.38f
-                        val t = -48f
-                        cm.postConcat(ColorMatrix(floatArrayOf(
-                            c, 0f, 0f, 0f, t,
-                            0f, c, 0f, 0f, t,
-                            0f, 0f, c, 0f, t,
-                            0f, 0f, 0f, 1f, 0f
-                        )))
-                    }
-                    if (isDarkBg) {
-                        cm.postConcat(ColorMatrix(floatArrayOf(
-                            -1f,  0f,  0f, 0f, 255f,
-                             0f, -1f,  0f, 0f, 255f,
-                             0f,  0f, -1f, 0f, 255f,
-                             0f,  0f,  0f, 1f,   0f
-                        )))
-                    }
-                    Paint().apply { colorFilter = ColorMatrixColorFilter(cm) }
-                } else null
 
                 if (targetBmp.config == Bitmap.Config.ARGB_8888 && filterPaint == null) {
                     page.render(targetBmp, destClip, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
@@ -286,6 +445,7 @@ class PdfContainer(
     @Synchronized
     override fun getPageBounds(index: Int, targetW: Int, targetH: Int): RectF? {
         val slice = slices.getOrNull(index) ?: return null
+        if (slice.secondRawPage >= 0) return RectF(0f, 0f, targetW.toFloat(), targetH.toFloat())
         if (slice.rawPage !in 0 until renderer.pageCount) return null
         return try {
             renderer.openPage(slice.rawPage).use { page ->
@@ -338,71 +498,107 @@ class CbzContainer(
     customTitle: String? = null,
     private val splitMode: String = "AUTO_SPLIT",
     private val direction: String = "LTR",
-    private val contrastBoostProvider: () -> Boolean = { true }
+    private val contrastBoostProvider: () -> Boolean = { true },
+    private val doublePage: Boolean = false,
+    private val coverSingle: Boolean = true,
+    private val spreadShift: Boolean = false
 ) : BookContainer {
     private val streamer = com.aether.reader.comic.ArchiveStreamManager(null, path)
     override val title: String = customTitle?.takeIf { it.isNotBlank() } ?: File(path).nameWithoutExtension
     override val author: String = "Comic Archive"
     override val isImageBased: Boolean = true
 
-    // Virtual page table: Pair(rawPageIndex, halfPart: 0=full, 1=left, 2=right)
-    private val virtualPages: List<Pair<Int, Int>> = buildVirtualPages()
+    private val virtualPages: List<SpreadSlot> = buildVirtualPages()
 
-    private fun buildVirtualPages(): List<Pair<Int, Int>> {
+    private fun buildVirtualPages(): List<SpreadSlot> {
         val n = streamer.pages.size
         if (n <= 0) return emptyList()
-        val out = ArrayList<Pair<Int, Int>>(n)
-        val allowSplit = (splitMode == "AUTO_SPLIT")
         val isRtl = (direction == "RTL")
+        if (doublePage) {
+            return SpreadPairingHelper.buildDoublePageSlots(
+                pageCount = n,
+                isRtl = isRtl,
+                coverSingle = coverSingle,
+                shiftOne = spreadShift,
+                isWidePage = { idx ->
+                    val dims = streamer.peekPageDimensions(idx)
+                    dims != null && dims.second > 0 && dims.first > (dims.second * 1.15f)
+                }
+            )
+        }
+        val out = ArrayList<SpreadSlot>(n)
+        val allowSplit = (splitMode == "AUTO_SPLIT")
         for (i in 0 until n) {
             val dims = if (allowSplit) streamer.peekPageDimensions(i) else null
             val isSpread = dims != null && dims.second > 0 && dims.first > (dims.second * 1.15f)
             if (isSpread) {
                 if (isRtl) {
-                    out += i to 2 // Right half first for Manga RTL
-                    out += i to 1 // Left half second
+                    out += SpreadSlot(i, -1, 2) // Right half first for Manga RTL
+                    out += SpreadSlot(i, -1, 1) // Left half second
                 } else {
-                    out += i to 1 // Left half first for LTR
-                    out += i to 2 // Right half second
+                    out += SpreadSlot(i, -1, 1) // Left half first for LTR
+                    out += SpreadSlot(i, -1, 2) // Right half second
                 }
             } else {
-                out += i to 0
+                out += SpreadSlot(i, -1, 0)
             }
         }
         return out
     }
 
     override val chapters: List<ChapterInfo> = if (virtualPages.isNotEmpty()) {
-        virtualPages.mapIndexed { idx, (rawIdx, part) ->
-            val suffix = when (part) {
-                1 -> " (좌)"
-                2 -> " (우)"
-                else -> ""
+        virtualPages.mapIndexed { idx, slot ->
+            val label = if (slot.rightPage >= 0) {
+                val pMin = minOf(slot.leftPage, slot.rightPage) + 1
+                val pMax = maxOf(slot.leftPage, slot.rightPage) + 1
+                val dirTag = if (direction == "RTL") " (우→좌)" else ""
+                "페이지 ${pMin}–${pMax}$dirTag"
+            } else {
+                val suffix = when (slot.halfPart) {
+                    1 -> " (좌)"
+                    2 -> " (우)"
+                    else -> ""
+                }
+                "페이지 ${slot.leftPage + 1}$suffix"
             }
-            ChapterInfo(idx, "페이지 ${rawIdx + 1}$suffix", 1000L)
+            ChapterInfo(idx, label, 1000L)
         }
     } else {
         listOf(ChapterInfo(0, "이미지 없음", 1L))
     }
 
     override fun chapterText(index: Int): String {
-        val (rawIdx, part) = virtualPages.getOrNull(index) ?: return "[Comic Page ${index + 1}]"
-        val suffix = when (part) { 1 -> " L"; 2 -> " R"; else -> "" }
-        return "[Comic Page ${rawIdx + 1}$suffix / ${streamer.pages.size}]"
+        val slot = virtualPages.getOrNull(index) ?: return "[Comic Page ${index + 1}]"
+        if (slot.rightPage >= 0) {
+            val pMin = minOf(slot.leftPage, slot.rightPage) + 1
+            val pMax = maxOf(slot.leftPage, slot.rightPage) + 1
+            return "[Comic Pages $pMin-$pMax / ${streamer.pages.size}]"
+        }
+        val suffix = when (slot.halfPart) { 1 -> " L"; 2 -> " R"; else -> "" }
+        return "[Comic Page ${slot.leftPage + 1}$suffix / ${streamer.pages.size}]"
     }
 
     @Synchronized
     override fun renderPageBitmap(index: Int, targetBmp: Bitmap, bgColor: Int): Boolean {
         targetBmp.eraseColor(bgColor)
-        val (rawIdx, part) = virtualPages.getOrNull(index) ?: return false
+        val slot = virtualPages.getOrNull(index) ?: return false
         val isLightBg = (bgColor == Color.WHITE || bgColor == 0xFFFBFBF8.toInt())
+        val enhance = contrastBoostProvider() && isLightBg
+        if (slot.rightPage >= 0) {
+            val vw = targetBmp.width.toFloat()
+            val vh = targetBmp.height.toFloat()
+            val halfW = vw / 2f
+            val okL = streamer.renderPageIntoSlot(slot.leftPage, targetBmp, RectF(0f, 0f, halfW, vh), alignRight = true, enhanceEink = enhance)
+            val okR = streamer.renderPageIntoSlot(slot.rightPage, targetBmp, RectF(halfW, 0f, vw, vh), alignRight = false, enhanceEink = enhance)
+            return okL || okR
+        }
         return streamer.renderPageRegion(
-            pageIndex = rawIdx,
-            halfPart = part,
+            pageIndex = slot.leftPage,
+            halfPart = slot.halfPart,
             targetBmp = targetBmp,
             reqW = targetBmp.width,
             reqH = targetBmp.height,
-            enhanceEink = contrastBoostProvider() && isLightBg
+            enhanceEink = enhance
         )
     }
 

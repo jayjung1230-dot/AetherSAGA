@@ -982,9 +982,15 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             hideOverlay()
             return
         }
-        val isMangaRtl = (book?.format == "CBZ" || book?.format == "CBR" || path.endsWith(".cbz", true) || path.endsWith(".cbr", true)) &&
-                app.prefs.comicDirection == "RTL"
-        // Invert navigation for Japanese Manga (RTL)
+        val isComicFile = (book?.format == "CBZ" || book?.format == "CBR" ||
+            path.endsWith(".cbz", true) || path.endsWith(".cbr", true) || path.endsWith(".zip", true))
+        val isPdfFile = (book?.format == "PDF" || path.endsWith(".pdf", true))
+        val isMangaRtl = when {
+            isComicFile -> app.prefs.getBookDirection(path, app.prefs.comicDirection) == "RTL"
+            isPdfFile -> app.prefs.getBookDirection(path, app.prefs.pdfDirection) == "RTL"
+            else -> false
+        }
+        // Invert navigation for Right-to-Left Manga (CBZ/CBR/ZIP & Scanned PDF Manga)
         val actualForward = if (isMangaRtl) !forward else forward
 
         scope.launch {
@@ -2833,11 +2839,28 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun showPdfSettingsDialog() {
-        val modeLabel = when (app.prefs.pdfLayoutMode) {
+        val curMode = app.prefs.getBookPdfLayoutMode(path, app.prefs.pdfLayoutMode)
+        val curDir = app.prefs.getBookDirection(path, app.prefs.pdfDirection)
+        val curCoverSolo = app.prefs.getBookCoverSingle(path, app.prefs.pdfCoverSingle)
+        val curShift = app.prefs.getBookSpreadShift(path)
+
+        val modeLabel = when (curMode) {
             "AUTO_CROP" -> L10n.t("자동 여백 제거 (추천)", "Auto Margin Crop (Recommended)")
             "HALF_SPLIT" -> L10n.t("상/하 2분할 확대 (6인치 E-Ink 추천)", "Half-Page Split (Top/Bottom)")
             "TWO_COLUMN" -> L10n.t("2단 논문 4분할 (좌상→좌하→우상→우하)", "2-Column Academic (4-Quadrant)")
+            "DOUBLE_PAGE" -> L10n.t("2장 양면 펼쳐보기 (만화/태블릿)", "2-Page Spread (Manga / Tablet)")
             else -> L10n.t("원본 페이지 맞춤", "Fit Full Page")
+        }
+        val dirLabel = if (curDir == "RTL") {
+            L10n.t("우→좌 (일본 만화 · 우철)", "Right-to-Left (Manga / RTL)")
+        } else {
+            L10n.t("좌→우 (일반 PDF · 좌철)", "Left-to-Right (Standard / LTR)")
+        }
+        val pairLabel = if (curShift) {
+            L10n.t("짝 1페이지 밀기 적용 중 (+1p)", "Shift +1p Active")
+        } else {
+            if (curCoverSolo) L10n.t("표지 단독 (2-3p부터 양면)", "Cover Solo (2-3p pairs)")
+            else L10n.t("1-2p부터 바로 양면", "Pair from 1-2p")
         }
         val contrastLabel = if (app.prefs.pdfContrastBoost) {
             L10n.t("켜짐 (스캔본 글자 진하게)", "On (Boost Scanned Text)")
@@ -2845,28 +2868,53 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             L10n.t("꺼짐 (원본 대비)", "Off (Original)")
         }
 
-        listDialog(L10n.t("📄 PDF 뷰어 최적화 설정", "📄 PDF Reader Settings"), listOf(
+        listDialog(L10n.t("📄 PDF 뷰어 최적화 설정 (이 책 자동 기억)", "📄 PDF Reader Settings (Per-Book)"), listOf(
             L10n.t("페이지 레이아웃: $modeLabel", "Layout Mode: $modeLabel"),
+            L10n.t("읽기·넘김 방향: $dirLabel", "Reading Direction: $dirLabel"),
+            L10n.t("⇄ 양면 짝 맞추기 (1p 밀기): $pairLabel", "⇄ Align Spread Pairs (+1p): $pairLabel"),
             L10n.t("E-Ink 스캔 대비 강화: $contrastLabel", "E-Ink Contrast Boost: $contrastLabel")
         )) { i ->
             when (i) {
                 0 -> {
                     listDialog(L10n.t("PDF 페이지 레이아웃 선택", "Select PDF Layout Mode"), listOf(
                         L10n.t("자동 여백 제거 (빈 여백 자동 크롭)", "Auto Margin Crop"),
+                        L10n.t("2장 양면 펼쳐보기 (만화 PDF · 태블릿/폴더블)", "2-Page Facing Spread (PDF Manga)"),
                         L10n.t("상/하 2분할 확대 (작은 화면 최적화)", "Half-Page Split (Top / Bottom)"),
                         L10n.t("2단 논문 4분할 (학술지·교재용)", "2-Column Paper (4-Quadrant)"),
                         L10n.t("원본 페이지 전체 맞춤", "Fit Full Page")
                     )) { m ->
-                        app.prefs.pdfLayoutMode = when (m) {
+                        val next = when (m) {
                             0 -> "AUTO_CROP"
-                            1 -> "HALF_SPLIT"
-                            2 -> "TWO_COLUMN"
+                            1 -> "DOUBLE_PAGE"
+                            2 -> "HALF_SPLIT"
+                            3 -> "TWO_COLUMN"
                             else -> "FIT_PAGE"
                         }
+                        app.prefs.pdfLayoutMode = next
+                        app.prefs.setBookPdfLayoutMode(path, next)
                         relayoutNow(reopenContainer = true)
                     }
                 }
                 1 -> {
+                    val nextDir = if (curDir == "RTL") "LTR" else "RTL"
+                    app.prefs.pdfDirection = nextDir
+                    app.prefs.setBookDirection(path, nextDir)
+                    toast(L10n.t(
+                        "PDF 읽기 방향: ${if (nextDir == "RTL") "우→좌 (우철 만화)" else "좌→우 (일반)"}",
+                        "PDF Direction: ${if (nextDir == "RTL") "RTL (Manga)" else "LTR (Standard)"}"
+                    ))
+                    relayoutNow(reopenContainer = true)
+                }
+                2 -> {
+                    val nextShift = !curShift
+                    app.prefs.setBookSpreadShift(path, nextShift)
+                    toast(L10n.t(
+                        "양면 페이지 짝 맞춤이 변경되었습니다 (${if (nextShift) "+1p 밀기" else "기본"})",
+                        "Spread alignment toggled (${if (nextShift) "+1p shifted" else "default"})"
+                    ))
+                    relayoutNow(reopenContainer = true)
+                }
+                3 -> {
                     app.prefs.pdfContrastBoost = !app.prefs.pdfContrastBoost
                     toast(L10n.t("PDF E-Ink 대비 강화: ${if (app.prefs.pdfContrastBoost) "켜짐" else "꺼짐"}", "PDF Contrast Boost: ${if (app.prefs.pdfContrastBoost) "On" else "Off"}"))
                     relayoutNow(reopenContainer = false)
@@ -2876,36 +2924,77 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun showComicSettingsDialog() {
-        val dirLabel = when (app.prefs.comicDirection) {
-            "RTL" -> L10n.t("우→좌 (일본 만화/Manga)", "Right to Left (Manga)")
-            "LTR" -> L10n.t("좌→우 (웹툰/서구 만화)", "Left to Right (Comics)")
-            else -> L10n.t("세로 연속 스크롤 (Webtoon)", "Vertical Scroll (Webtoon)")
+        val curDir = app.prefs.getBookDirection(path, app.prefs.comicDirection)
+        val curDouble = app.prefs.getBookDoublePageMode(path, app.prefs.comicDoublePageMode)
+        val curCoverSolo = app.prefs.getBookCoverSingle(path, app.prefs.comicCoverSingle)
+        val curShift = app.prefs.getBookSpreadShift(path)
+
+        val doubleLabel = when (curDouble) {
+            "DOUBLE" -> L10n.t("항상 2장 양면 보기", "Always 2-Page Spread")
+            "SINGLE" -> L10n.t("항상 1장 보기", "Always 1-Page")
+            else -> L10n.t("자동 (가로·태블릿·폴더블 2장 / 세로 1장)", "Auto (2-Page Wide / 1-Page Portrait)")
+        }
+        val dirLabel = if (curDir == "RTL") {
+            L10n.t("우→좌 (일본 만화 · 우철)", "Right to Left (RTL / Manga)")
+        } else {
+            L10n.t("좌→우 (한국·서구 만화 · 좌철)", "Left to Right (LTR / Comics)")
+        }
+        val pairLabel = if (curShift) {
+            L10n.t("짝 1페이지 밀기 적용 중 (+1p)", "Shift +1p Active")
+        } else {
+            if (curCoverSolo) L10n.t("표지 단독 (2-3p부터 양면)", "Cover Solo (2-3p pairs)")
+            else L10n.t("1-2p부터 바로 양면", "Pair from 1-2p")
         }
         val splitLabel = when (app.prefs.comicSplitMode) {
-            "AUTO_SPLIT" -> L10n.t("2페이지 양면 자동 분할", "Auto Split 2-Page")
+            "AUTO_SPLIT" -> L10n.t("와이드 이미지 자동 2분할 (1장 모드)", "Auto Split Wide Pages (1-Page)")
             "FIT_WIDTH" -> L10n.t("너비 맞춤", "Fit Width")
             else -> L10n.t("화면 맞춤", "Fit Screen")
         }
         val contrastLabel = if (app.prefs.comicContrastBoost) L10n.t("켜짐 (선명화 + 대비 향상)", "On (Sharpen & Contrast)") else L10n.t("꺼짐 (원본 그대로)", "Off (Original)")
 
-        listDialog(L10n.t("🎨 만화책 뷰어 특화 설정", "🎨 Manga / Comic Settings"), listOf(
-            L10n.t("읽기 방향: $dirLabel", "Direction: $dirLabel"),
-            L10n.t("양면 분할 모드: $splitLabel", "Split Mode: $splitLabel"),
+        listDialog(L10n.t("🎨 만화책 뷰어 설정 (이 책 자동 기억)", "🎨 Manga / Comic Settings (Per-Book)"), listOf(
+            L10n.t("페이지 보기: $doubleLabel", "Page View: $doubleLabel"),
+            L10n.t("읽기·넘김 방향: $dirLabel", "Direction: $dirLabel"),
+            L10n.t("⇄ 양면 짝 맞추기 (1p 밀기): $pairLabel", "⇄ Align Spread Pairs (+1p): $pairLabel"),
+            L10n.t("1장 모드 분할 방식: $splitLabel", "1-Page Split Mode: $splitLabel"),
             L10n.t("E-Ink 선명화 필터 (대비 강화): $contrastLabel", "E-Ink Contrast Boost: $contrastLabel")
         )) { i ->
             when (i) {
                 0 -> {
-                    listDialog(L10n.t("만화 읽기 방향 선택", "Select Reading Direction"), listOf(
-                        L10n.t("우→좌 넘김 (일본 만화 / 우철 Manga)", "Right to Left (RTL / Manga)"),
-                        L10n.t("좌→우 넘김 (한국 만화 / 서구 코믹스)", "Left to Right (LTR / Western)")
-                    )) { d ->
-                        app.prefs.comicDirection = if (d == 0) "RTL" else "LTR"
-                        toast(L10n.t("읽기 방향이 변경되었습니다: ${if (d == 0) "우→좌" else "좌→우"}", "Reading direction changed: ${if (d == 0) "RTL" else "LTR"}"))
+                    listDialog(L10n.t("만화 페이지 보기 방식", "Select Comic Page View"), listOf(
+                        L10n.t("자동 (LCD/OLED 가로·태블릿·폴더블 2장 / 세로·E-Ink 1장)", "Auto (2-Page on Wide LCD/OLED, 1-Page on Portrait/E-Ink)"),
+                        L10n.t("항상 2장 양면 펼쳐보기", "Always 2-Page Facing Spread"),
+                        L10n.t("항상 1장씩 보기", "Always 1-Page")
+                    )) { v ->
+                        val next = when (v) { 0 -> "AUTO"; 1 -> "DOUBLE"; else -> "SINGLE" }
+                        app.prefs.comicDoublePageMode = next
+                        app.prefs.setBookDoublePageMode(path, next)
                         relayoutNow(reopenContainer = true)
                     }
                 }
                 1 -> {
-                    listDialog(L10n.t("양면 만화 분할 설정", "Select Split Mode"), listOf(
+                    listDialog(L10n.t("만화 읽기·배열 방향 선택", "Select Reading Direction"), listOf(
+                        L10n.t("우→좌 (일본 만화 · 오른쪽이 먼저)", "Right to Left (RTL · Right page first)"),
+                        L10n.t("좌→우 (한국·서구 만화 · 왼쪽이 먼저)", "Left to Right (LTR · Left page first)")
+                    )) { d ->
+                        val next = if (d == 0) "RTL" else "LTR"
+                        app.prefs.comicDirection = next
+                        app.prefs.setBookDirection(path, next)
+                        toast(L10n.t("읽기 방향: ${if (d == 0) "우→좌 (우철)" else "좌→우 (좌철)"}", "Direction: $next"))
+                        relayoutNow(reopenContainer = true)
+                    }
+                }
+                2 -> {
+                    val nextShift = !curShift
+                    app.prefs.setBookSpreadShift(path, nextShift)
+                    toast(L10n.t(
+                        "양면 페이지 짝 맞춤이 변경되었습니다 (${if (nextShift) "+1p 밀기" else "표지 단독 기본"})",
+                        "Spread alignment toggled (${if (nextShift) "+1p shifted" else "cover solo default"})"
+                    ))
+                    relayoutNow(reopenContainer = true)
+                }
+                3 -> {
+                    listDialog(L10n.t("1장 모드 와이드 페이지 분할", "1-Page Wide Split Mode"), listOf(
                         L10n.t("스마트 양면 분할 (와이드 페이지 2분할)", "Smart Split (2-Page Spread)"),
                         L10n.t("화면 너비에 맞춤", "Fit to Width"),
                         L10n.t("화면 전체에 맞춤", "Fit to Screen")
@@ -2918,7 +3007,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                         relayoutNow(reopenContainer = true)
                     }
                 }
-                2 -> {
+                4 -> {
                     app.prefs.comicContrastBoost = !app.prefs.comicContrastBoost
                     toast(L10n.t("E-Ink 선명화 대비 필터: ${if (app.prefs.comicContrastBoost) "켜짐" else "꺼짐"}", "E-Ink Contrast Filter: ${if (app.prefs.comicContrastBoost) "On" else "Off"}"))
                     relayoutNow(reopenContainer = false)

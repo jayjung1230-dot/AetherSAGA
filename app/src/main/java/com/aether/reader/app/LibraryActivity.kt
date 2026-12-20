@@ -3687,13 +3687,18 @@ class LibraryActivity : Activity() {
                         val q = s?.toString()?.trim()?.lowercase().orEmpty()
                         hlClearBtn.visibility = if (q.isEmpty()) View.GONE else View.VISIBLE
                         var visibleCount = 0
+                        var lastVisibleDivider: View? = null
                         for ((blob, cView, dView) in cardEntries) {
                             val match = q.isEmpty() || blob.contains(q)
                             val vis = if (match) View.VISIBLE else View.GONE
                             cView.visibility = vis
                             dView?.visibility = vis
-                            if (match) visibleCount++
+                            if (match) {
+                                visibleCount++
+                                lastVisibleDivider = dView
+                            }
                         }
+                        lastVisibleDivider?.visibility = View.GONE
                         hlCountTv.text = if (q.isEmpty()) "${currentList.size}" else "$visibleCount/${currentList.size}"
                     }
                     override fun afterTextChanged(s: android.text.Editable?) {}

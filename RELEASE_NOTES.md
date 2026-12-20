@@ -1,27 +1,32 @@
 # Aether SAGA – Release Notes
 
 ## [Ver. 2.9] - 2026-12-20
-*Book Metadata Direct Editor, EPUB Code Blocks & Blockquotes, Zero-Dependency PDF Text Layer Search & Copy, Highlights Live Search & Nested EPUB TOC*
+*2-Page Facing Spread (CBZ/CBR/ZIP & Scanned PDF) with RTL/LTR & +1p Shift, Book Metadata Direct Editor, EPUB Code Blocks & Blockquotes, Zero-Dependency PDF Text Layer Search & Copy, Highlights Live Search & Nested EPUB TOC*
 
 ---
 
 ### 🌟 Ver. 2.9 개요 (Overview)
-**Aether SAGA Ver. 2.9**는 기존 모든 기능의 안정성과 초경량(~2.54MB) 정책을 유지한 채, **서재 관리 완성도·기술서/인문서 EPUB 조판 품질·PDF 텍스트 검색/복사·독서 기록 탐색성**을 전면 끌어올린 릴리즈입니다.
+**Aether SAGA Ver. 2.9**는 기존 모든 기능의 안정성과 초경량(~2.54MB) 정책을 유지한 채, **만화/스캔본 PDF 2장 양면 펼쳐보기(우철·좌철·짝 맞추기)·서재 관리 완성도·기술서/인문서 EPUB 조판 품질·PDF 텍스트 검색/복사·독서 기록 탐색성**을 전면 끌어올린 릴리즈입니다.
 
-1. **도서 메타데이터(제목·저자·표지) 직접 편집기 (`BookMetadataEditorDialog.kt`, `LibraryActivity.kt`)**:
+0. **만화책(`CBZ/CBR/ZIP`) & 스캔본 `PDF` 2장 양면 펼쳐보기 · 우철(RTL)/좌철(LTR) · 짝 맞추기 (`SpreadPairingHelper`, `PdfAndCbzContainers.kt`, `ArchiveStreamManager.kt`, `ReaderActivity.kt`)**:
+   - **2장 양면 보기 (`자동 / 항상 2장 / 항상 1장`)**: LCD/OLED 가로 화면·태블릿·펼친 폴더블에서 자동으로 2장 나란히 표시(중앙 접힘선 밀착 정렬), 세로·E-Ink에서는 1장 보기 유지.
+   - **좌철(LTR) / 우철(RTL) 배열 및 넘김 완전 연동**: 일본 만화(우철)는 `[N+1 | N]` 좌우 배치와 좌측 터치 넘김, 한국/서구 만화(좌철)는 `[N | N+1]` 배치 적용 (`.zip` 만화 및 스캔본 `PDF` 포함).
+   - **표지 단독 + 원탭 `[⇄ 짝 맞추기 (+1p 밀기)]` & 와이드 컷 자동 단독 처리**: 펼침 컷 어긋남을 원탭으로 즉시 교정하고, 이미 2페이지가 합쳐진 가로형 와이드 이미지는 단독 전체 폭으로 표시.
+   - **책별(Per-Book) 설정 자동 기억**: 도서별로 읽기 방향·2장 모드·짝 밀기 오프셋을 개별 저장.
+1. **도서 메타데이터(제목·저자·표지) 직접 편집기 (`BookMetadataEditorDialog.kt`, `LibraryActivity.kt`, `Services.kt`)**:
    - 서재 도서 롱클릭 메뉴에 **「정보 편집 (제목·저자·표지)」** 추가.
-   - 제목·저자 변경 시 `books` DB와 기존 `highlights` 보관함 메타데이터를 자동 동기화하며, 사용자 지정 표지 이미지는 `inJustDecodeBounds` 저메모리 서브샘플링 후 저장하고 `thumbCache`를 즉시 갱신.
+   - 제목·저자 변경 시 `books` DB와 기존 `highlights` 보관함 메타데이터를 자동 동기화하며, 대용량 표지 이미지도 OOM 없이 디스크 직접 서브샘플링(`CoverCache.storeFile`) 후 저장하고 초기화 시 캐시 파일 정리.
 2. **EPUB `<pre><code>` 코드 블록 & `<blockquote>` 인용문 스타일링 (`BookTableSpan.kt`, `EpubContainer.kt`)**:
    - `CodeBlockSpan`으로 기술서 코드 블록을 고정폭 폰트·음영 배경·좌측 강조선으로 렌더링하며, 텍스트 휘도(`lum`) 판별로 E-Ink/라이트/세피아(`#EEEDE8`)와 다크/OLED 블랙(`#22252D`) 테마에 자동 최적화.
-   - `BookQuoteSpan`으로 인용문에 좌측 수직선·들여쓰기·이탤릭을 적용하고 `EpubBlockHelper.markCodeAndQuoteBlocks`로 원문 줄바꿈과 들여쓰기를 보존.
+   - `Html.fromHtml()` 통과 시 `<T>` 제네릭·줄바꿈·들여쓰기 무손실 보존 및 `ParagraphStyle` 문단 경계 크래시 원천 차단.
 3. **무의존성 PDF 텍스트 레이어 검색 & 텍스트 복사 (`PdfTextExtractor.kt`, `PdfAndCbzContainers.kt`, `PagingEngineImpl.kt`)**:
-   - 외부 라이브러리 없이 순수 Kotlin(`Inflater`)으로 PDF `FlateDecode` 및 비압축 스트림(`Tj`/`TJ`/`'`/`"` + `ToUnicode` CMap)을 파싱하여 PDF 본문 키워드 검색과 실제 텍스트 복사를 지원.
+   - 외부 라이브러리 없이 순수 Kotlin(`Inflater`)으로 PDF `FlateDecode` 및 비압축 스트림(`Tj`/`TJ`/`'`/`"` + 1바이트/2바이트 분리 `ToUnicode` CMap)과 `/Catalog → /Pages → /Kids` 실제 페이지 순서를 파싱하여 PDF 본문 키워드 검색과 실제 텍스트 복사를 지원.
    - 첫 페이지 렌더링 시 백그라운드 저우선순위 스레드(`warmTextCacheAsync()`)로 선행 캐싱하여 UI 스레드 터치 지연을 0ms로 유지.
 4. **하이라이트 보관함 실시간 검색 & EPUB 계층형 목차 (`LibraryActivity.kt`, `EpubContainer.kt`)**:
-   - 서재 하이라이트 보관함 상단에 실시간 키워드 검색창 추가 (E-Ink `DottedDividerView` 표시/숨김 동기화 포함).
+   - 서재 하이라이트 보관함 상단에 실시간 키워드 검색창 추가 (마지막 표시 카드의 E-Ink `DottedDividerView` 깔끔 숨김 처리 포함).
    - 중첩 NCX `<navPoint>` 깊이(`navDepth`)를 추적해 하위 목차에 `"  └ "` 계층 들여쓰기 적용.
 5. **단위 테스트 및 실기기 검증 (`V27AndV28CoreTest.kt`)**:
-   - PDF 텍스트 추출(평문/FlateDecode) 및 EPUB 코드·인용 센티넬 단위 테스트 추가, 루나X(E-Ink) 실기기 설치 및 실행 스모크 테스트(크래시 0건) 통과.
+   - 만화/PDF 2장 양면 페어링(RTL/LTR/+1p 밀기/와이드 컷), PDF `/Catalog → /Kids` 페이지 순서, PDF 텍스트 추출, EPUB 코드·인용 무손실 보호 단위 테스트 추가 및 루나X(E-Ink) 실기기 스모크 테스트 통과.
 
 ---
 

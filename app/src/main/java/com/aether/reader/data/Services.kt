@@ -158,6 +158,58 @@ class CoverCache(private val ctx: Context) {
             }
         }
     } catch (_: Throwable) { null }
+
+    /** OOM-safe file-based cover storage that subsamples directly from disk without loading raw bytes into heap. */
+    fun storeFile(bookPath: String, file: File): String? = try {
+        if (!file.exists() || !file.isFile || file.length() <= 0L) null else {
+            val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(file.absolutePath, opts)
+            var sample = 1
+            while (opts.outWidth / sample > 480) sample *= 2
+            val src = BitmapFactory.decodeFile(
+                file.absolutePath,
+                BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.RGB_565
+                }
+            )
+            if (src == null) null else {
+                var out: Bitmap? = null
+                try {
+                    val w = 240
+                    val h = (src.height * (w / src.width.toFloat())).toInt().coerceIn(1, 640)
+                    out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                    val p = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).apply {
+                        colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
+                    }
+                    Canvas(out).drawBitmap(src, null, RectF(0f, 0f, w.toFloat(), h.toFloat()), p)
+                    val f = File(dir, md5(bookPath) + ".webp")
+                    val tmp = File(dir, md5(bookPath) + ".webp.tmp.${Thread.currentThread().id}")
+                    try {
+                        FileOutputStream(tmp).use {
+                            @Suppress("DEPRECATION")
+                            out.compress(if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY else Bitmap.CompressFormat.WEBP, 70, it)
+                        }
+                        if (!tmp.renameTo(f)) {
+                            tmp.copyTo(f, overwrite = true)
+                            tmp.delete()
+                        }
+                    } catch (t: Throwable) {
+                        tmp.delete()
+                        throw t
+                    }
+                    f.path
+                } finally {
+                    if (!src.isRecycled) src.recycle()
+                    if (out != null && !out.isRecycled) out.recycle()
+                }
+            }
+        }
+    } catch (_: Throwable) { null }
+
+    fun delete(bookPath: String) {
+        try { File(dir, md5(bookPath) + ".webp").delete() } catch (_: Throwable) {}
+    }
 }
 
 /** Modularized WebDAV client & offline sync manager in `features/sync/WebDavSyncManager.kt`. */
