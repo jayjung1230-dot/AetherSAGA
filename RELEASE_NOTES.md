@@ -25,8 +25,13 @@
 4. **하이라이트 보관함 실시간 검색 & EPUB 계층형 목차 (`LibraryActivity.kt`, `EpubContainer.kt`)**:
    - 서재 하이라이트 보관함 상단에 실시간 키워드 검색창 추가 (마지막 표시 카드의 E-Ink `DottedDividerView` 깔끔 숨김 처리 포함).
    - 중첩 NCX `<navPoint>` 깊이(`navDepth`)를 추적해 하위 목차에 `"  └ "` 계층 들여쓰기 적용.
-5. **단위 테스트 및 실기기 검증 (`V27AndV28CoreTest.kt`)**:
-   - 만화/PDF 2장 양면 페어링(RTL/LTR/+1p 밀기/와이드 컷), PDF `/Catalog → /Kids` 페이지 순서, PDF 텍스트 추출, EPUB 코드·인용 무손실 보호 단위 테스트 추가 및 루나X(E-Ink) 실기기 스모크 테스트 통과.
+5. **USB-C 이어폰·DAC 젠더 TTS 지원 & 구글 드라이브 동기화 전면 보강 (`TtsEngineController.kt`, `GoogleDriveSyncHelper.kt`, `AndroidManifest.xml`, `LibraryActivity.kt`)**:
+   - E-Ink TTS 안전 게이트에 `AudioDeviceInfo.TYPE_USB_DEVICE`를 추가해 마이크 없는 USB-C 이어폰과 USB-C to 3.5mm DAC 젠더까지 100% 지원.
+   - Android 11+ `<queries>` 구글 드라이브 패키지 등록, 클라우드 vs 로컬 URI 자동 판별 배지, `[☁ 드라이브 수동 업로드]` 전면 배치, `"wt"`→`"w"`→기본 3단계 스트림 폴백, 마지막 저장 시각 표시 및 E-Ink용 명확한 완료 팝업 적용.
+6. **전 영역 안정성·OOM·로직 20건+ 일괄 디버깅 및 단위 테스트 (`V27AndV28CoreTest.kt`)**:
+   - PDF UI 검색 차단 해제, OPDS 다운로드 네트워크 예외 크래시 방지, TTS 페이지 경계 시작/이전·다음 문장 이동 상태 일관성 수정, LCD/OLED `TOGGLE_DARK` 테마 연동, 독서 룰러 연속 세로 드래그 복구.
+   - EPUB 20MB 바이트 제한 이미지 캐시·`chapterText()` 텍스트 전용 경로·검색 오프셋 1:1 일치·`ZipFile` 누수 차단, PDF 텍스트 추출 중복 실행(동시 144MB 할당) 차단 및 첫 줄 하이라이트 2D 앵커 수정, HTML `DropCaps` 누적 증폭 차단, TXT/MOBI UTF-8 멀티바이트 경계 보호, `CoverCache` 세로형 웹툰 OOM 방지, `naturalCompare` 20자리+ `TimSort` 안전화.
+   - 루나X(E-Ink, Android 11) 실기기 설치·AOT 컴파일·스모크 테스트(크래시 0건) 및 GitHub Actions CI 연속 통과.
 
 ---
 

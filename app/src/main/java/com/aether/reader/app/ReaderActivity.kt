@@ -3892,6 +3892,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun prevTtsSentence() {
+        ttsPlaybackRequested = true
+        applyTtsKeepScreenOn(true)
         if (ttsSentenceIdx > 0) {
             ttsSentenceIdx--
             speakSentenceAtCurrentIndex()
@@ -3901,6 +3903,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 val loc = BookLocation(ttsCurrentChapter, 0L, 0f)
                 val res = engine.goTo(loc)
                 withContext(Dispatchers.Main) {
+                    if (!ttsPlaybackRequested || isFinishing || isDestroyed) return@withContext
                     showResult(res, -1)
                     val newText = engine.currentChapterText() ?: ""
                     ttsSentences = extractSentences(newText)
@@ -3914,6 +3917,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun nextTtsSentence() {
+        ttsPlaybackRequested = true
+        applyTtsKeepScreenOn(true)
         if (ttsSentenceIdx + 1 < ttsSentences.size) {
             ttsSentenceIdx++
             speakSentenceAtCurrentIndex()
@@ -3923,6 +3928,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 val loc = BookLocation(ttsCurrentChapter, 0L, 0f)
                 val res = engine.goTo(loc)
                 withContext(Dispatchers.Main) {
+                    if (!ttsPlaybackRequested || isFinishing || isDestroyed) return@withContext
                     showResult(res, 1)
                     val newText = engine.currentChapterText() ?: ""
                     ttsSentences = extractSentences(newText)
