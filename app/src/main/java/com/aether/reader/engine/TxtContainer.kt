@@ -111,10 +111,15 @@ class TxtContainer(
                         }
                     } else {
                         for (i in 0 until n) {
-                            val isBreak = buf[i] == 10.toByte() || buf[i] == 13.toByte()
+                            val b = buf[i].toInt()
+                            val isBreak = b == 10 || b == 13
                             val chunkSpan = pos + i + 1 - last
-                            if ((isBreak && chunkSpan >= CHUNK) || (chunkSpan >= MAX_CHUNK && (buf[i].toInt() and 0xC0) != 0x80)) {
+                            if (isBreak && chunkSpan >= CHUNK) {
                                 last = pos + i + 1
+                                if (last < len) starts += last
+                            } else if (chunkSpan >= MAX_CHUNK && (b and 0xC0) != 0x80 && (pos + i) > last) {
+                                // Split BEFORE a UTF-8 leading byte (never after it) so multibyte chars are never torn
+                                last = pos + i
                                 if (last < len) starts += last
                             }
                         }

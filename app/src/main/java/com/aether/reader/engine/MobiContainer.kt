@@ -135,8 +135,32 @@ class MobiContainer(
                     }
                     outStream.write(decoded)
                     if (outStream.size() >= 36_000 || r == maxRec) {
-                        val htmlChunk = String(outStream.toByteArray(), charset)
+                        val allBytes = outStream.toByteArray()
                         outStream.reset()
+                        var splitLen = allBytes.size
+                        // Preserve any trailing incomplete UTF-8 multibyte sequence for the next chunk
+                        if (r < maxRec && charset == Charsets.UTF_8 && splitLen > 4) {
+                            var back = 0
+                            while (back < 3 && splitLen - 1 - back >= 0 && (allBytes[splitLen - 1 - back].toInt() and 0xC0) == 0x80) {
+                                back++
+                            }
+                            val leadIdx = splitLen - 1 - back
+                            if (leadIdx >= 0) {
+                                val lead = allBytes[leadIdx].toInt() and 0xFF
+                                val expected = when {
+                                    lead and 0x80 == 0 -> 1
+                                    lead and 0xE0 == 0xC0 -> 2
+                                    lead and 0xF0 == 0xE0 -> 3
+                                    lead and 0xF8 == 0xF0 -> 4
+                                    else -> 1
+                                }
+                                if (back + 1 < expected) {
+                                    splitLen = leadIdx
+                                    outStream.write(allBytes, splitLen, allBytes.size - splitLen)
+                                }
+                            }
+                        }
+                        val htmlChunk = String(allBytes, 0, splitLen, charset)
                         val cleaned = Containers.safeFromHtml(
                             htmlChunk.replace(HtmlPatterns.HEAD, "")
                                 .replace(HtmlPatterns.SCRIPT_STYLE, "")

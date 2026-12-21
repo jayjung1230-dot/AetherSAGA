@@ -254,7 +254,8 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         }
 
         val rawSpanned = c.chapterSpanned(chapter)
-        val sb = if (rawSpanned is SpannableStringBuilder) rawSpanned else SpannableStringBuilder(rawSpanned)
+        // Always copy into a fresh SpannableStringBuilder so container caches (e.g. HtmlContainer) are never mutated in-place
+        val sb = SpannableStringBuilder(rawSpanned)
         if (dropCapsEnabled) {
             DropCapsFormatter.apply(sb)
         }
@@ -1346,7 +1347,8 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             val pageW = bounds.width().coerceAtLeast(1f)
             val pageH = bounds.height().coerceAtLeast(1f)
 
-            val py0 = (((lineTopY - bounds.top) / pageH).coerceIn(0f, 1f) * 1000).toInt()
+            // Clamp py to >= 1 so 2D anchors (py*10000 + px) are always >= 10000 and never misread as legacy Y-only bands
+            val py0 = (((lineTopY - bounds.top) / pageH).coerceIn(0f, 1f) * 1000).toInt().coerceIn(1, 1000)
             // Both anchors store the line TOP so selection bands can be matched unambiguously.
             val py1 = py0
             val px0 = (((xPx.toFloat() - bounds.left) / pageW).coerceIn(0f, 1f) * 1000).toInt()

@@ -165,7 +165,7 @@ class CoverCache(private val ctx: Context) {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeFile(file.absolutePath, opts)
             var sample = 1
-            while (opts.outWidth / sample > 480) sample *= 2
+            while (opts.outWidth / sample > 480 || opts.outHeight / sample > 1280) sample *= 2
             val src = BitmapFactory.decodeFile(
                 file.absolutePath,
                 BitmapFactory.Options().apply {

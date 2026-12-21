@@ -478,8 +478,20 @@ class ArchiveStreamManager(
             val rb = Regex("(\\d+)|(\\D+)").findAll(b).map { it.value }.toList()
             for (i in 0 until minOf(ra.size, rb.size)) {
                 val pa = ra[i]; val pb = rb[i]
-                val na = pa.toLongOrNull(); val nb = pb.toLongOrNull()
-                val cmp = if (na != null && nb != null) na.compareTo(nb) else pa.compareTo(pb, ignoreCase = true)
+                val aIsNum = pa[0].isDigit()
+                val bIsNum = pb[0].isDigit()
+                val cmp = if (aIsNum && bIsNum) {
+                    // Arbitrary-precision, overflow-free, strictly transitive numeric comparison (TimSort-safe)
+                    val sa = pa.trimStart('0')
+                    val sb = pb.trimStart('0')
+                    if (sa.length != sb.length) sa.length.compareTo(sb.length)
+                    else {
+                        val lex = sa.compareTo(sb)
+                        if (lex != 0) lex else pa.length.compareTo(pb.length)
+                    }
+                } else {
+                    pa.compareTo(pb, ignoreCase = true)
+                }
                 if (cmp != 0) return cmp
             }
             return ra.size.compareTo(rb.size)

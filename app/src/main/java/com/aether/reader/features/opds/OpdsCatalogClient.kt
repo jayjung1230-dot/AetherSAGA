@@ -267,17 +267,19 @@ object OpdsCatalogClient {
         password: String = ""
     ): Boolean {
         val tmpFile = File(targetFile.parentFile, "${targetFile.name}.part")
-        val conn = openConnectionFollowingRedirects(urlStr, username, password)
+        var conn: HttpURLConnection? = null
         try {
-            val code = conn.responseCode
+            val activeConn = openConnectionFollowingRedirects(urlStr, username, password)
+            conn = activeConn
+            val code = activeConn.responseCode
             if (code !in 200..299) return false
-            val ct = conn.contentType.orEmpty().lowercase()
+            val ct = activeConn.contentType.orEmpty().lowercase()
             val ext = targetFile.extension.lowercase()
             if (ct.startsWith("text/html") && ext != "html" && ext != "htm") {
                 return false
             }
             targetFile.parentFile?.mkdirs()
-            BufferedInputStream(conn.inputStream).use { input ->
+            BufferedInputStream(activeConn.inputStream).use { input ->
                 FileOutputStream(tmpFile).use { out ->
                     val buf = ByteArray(32 * 1024)
                     var total = 0L
@@ -299,7 +301,7 @@ object OpdsCatalogClient {
             try { tmpFile.delete() } catch (_: Throwable) {}
             return false
         } finally {
-            conn.disconnect()
+            try { conn?.disconnect() } catch (_: Throwable) {}
         }
     }
 }

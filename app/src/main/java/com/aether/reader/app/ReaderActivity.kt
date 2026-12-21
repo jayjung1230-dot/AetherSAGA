@@ -1844,6 +1844,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             ReaderAction.TOGGLE_DARK -> {
                 if (strategy.layoutSpec.allowDarkMode || strategy.kind == DisplayKind.LCD_OLED) {
                     app.prefs.dark = !app.prefs.dark
+                    app.prefs.readingTheme = if (app.prefs.dark) "DARK" else "WHITE"
                     configureEngine()
                     relayoutNow()
                 } else {
@@ -2209,8 +2210,9 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun showSearchDialog() {
-        if (engine.isImageBased) {
-            toast(L10n.t("PDF/이미지 문서는 페이지 슬라이더로 이동할 수 있습니다", "PDF/image books can be navigated via page slider"))
+        val isPdf = book?.format.equals("PDF", ignoreCase = true) || path.endsWith(".pdf", ignoreCase = true)
+        if (engine.isImageBased && !isPdf) {
+            toast(L10n.t("이미지/만화 문서는 페이지 슬라이더로 이동할 수 있습니다", "Image/comic books can be navigated via page slider"))
             return
         }
         inputDialog(L10n.t("본문 키워드 검색", "Search Keyword in Book"), "") { q ->
@@ -3774,7 +3776,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
     }
 
+    private var ttsPlaybackRequested: Boolean = false
+
     private fun startOrResumeTts() {
+        ttsPlaybackRequested = true
         applyTtsKeepScreenOn(true)
         updateTtsStatusUi(isPlaying = true)
         speakSentenceAtCurrentIndex()
@@ -3786,7 +3791,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 scope.launch {
                     var found = false
                     while (ttsCurrentChapter + 1 < engine.chapters.size) {
-                        if (!tts.speaking || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@launch
+                        if (!ttsPlaybackRequested || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@launch
                         ttsCurrentChapter++
                         val loc = BookLocation(ttsCurrentChapter, 0L, 0f)
                         val res = engine.goTo(loc)
@@ -3794,7 +3799,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                         val extracted = extractSentences(newText)
                         if (extracted.isNotEmpty()) {
                             withContext(Dispatchers.Main) {
-                                if (!tts.speaking || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@withContext
+                                if (!ttsPlaybackRequested || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@withContext
                                 showResult(res, 1)
                                 ttsSentences = extracted
                                 ttsSentenceIdx = 0
@@ -3834,7 +3839,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 val loc = BookLocation(ttsCurrentChapter, sentence.startChar.toLong(), 0f)
                 val res = engine.goTo(loc)
                 withContext(Dispatchers.Main) {
-                    if (!tts.speaking || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@withContext
+                    if (!ttsPlaybackRequested || ttsControlPanel?.visibility != View.VISIBLE || isFinishing || isDestroyed) return@withContext
                     showResult(res, if (targetPage > curPage) 1 else -1)
                     applySentenceHighlightAndSpeak(sentence)
                 }
@@ -3867,12 +3872,14 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun pauseTts() {
+        ttsPlaybackRequested = false
         tts.pause()
         applyTtsKeepScreenOn(false)
         updateTtsStatusUi(isPlaying = false)
     }
 
     private fun stopTtsSession() {
+        ttsPlaybackRequested = false
         tts.stop()
         view.ttsHighlightRects = null
         applyTtsKeepScreenOn(false)

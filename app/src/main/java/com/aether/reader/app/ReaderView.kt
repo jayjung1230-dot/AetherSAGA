@@ -405,14 +405,6 @@ class ReaderView(ctx: Context) : View(ctx) {
                     listener?.onSelectionDrag(e.x.toInt(), e.y.toInt())
                     return true
                 }
-                if (readingRulerEnabled && mode == 0 && (abs(dy) > slop || abs(dx) > slop) && downX in (width * 0.08f)..(width * 0.92f)) {
-                    val now = System.currentTimeMillis()
-                    if (!isEinkDisplay || now - lastRulerMoveMs >= 130L) {
-                        lastRulerMoveMs = now
-                        rulerY = e.y
-                        listener?.onRulerMove(e.x, e.y)
-                    }
-                }
                 if (mode == 0 && (abs(dx) > slop || abs(dy) > slop)) {
                     handler.removeCallbacks(longRunnable)
                     val edge = if (downX < width * 0.08f) 0 else if (downX > width * 0.92f) 1 else -1
@@ -420,8 +412,18 @@ class ReaderView(ctx: Context) : View(ctx) {
                         mode = 1; edgeSide = edge; listener?.onEdgeStart(edge)
                     } else if (abs(dx) > abs(dy)) {
                         mode = 2
+                    } else if (readingRulerEnabled && downX in (width * 0.08f)..(width * 0.92f)) {
+                        mode = 6
                     } else {
                         mode = 4
+                    }
+                }
+                if (mode == 6 && readingRulerEnabled) {
+                    val now = System.currentTimeMillis()
+                    if (!isEinkDisplay || now - lastRulerMoveMs >= 130L) {
+                        lastRulerMoveMs = now
+                        rulerY = e.y
+                        listener?.onRulerMove(e.x, e.y)
                     }
                 }
                 if (mode == 1) listener?.onEdgeMove(edgeSide, -(e.y - downY) / height * 1.2f)

@@ -48,7 +48,10 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
     private var opfBaseDir: String = ""
     private var coverEntry: String? = null
     private val footnoteCache = java.util.concurrent.ConcurrentHashMap<Int, Map<String, String>>()
-    private val imageCache = object : android.util.LruCache<String, Bitmap>(16) {}
+    // Byte-bounded (20 MB) LRU image cache so illustrated EPUBs never cause OOM on 2GB RAM E-Ink devices
+    private val imageCache = object : android.util.LruCache<String, Bitmap>(20 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int = (value.allocationByteCount / 1024).coerceAtLeast(1)
+    }
     override var title: String = customTitle?.takeIf { it.isNotBlank() } ?: File(normalizedPath).nameWithoutExtension
         private set
     override var author: String = ""
@@ -64,7 +67,8 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
         private set
 
     init {
-        val entries = zip.entries()
+        try {
+            val entries = zip.entries()
         while (entries.hasMoreElements()) {
             val e = entries.nextElement()
             if (!e.isDirectory) {
@@ -310,6 +314,10 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
         } else {
             listOf(ChapterInfo(0, "챕터 1", 100L))
         }
+        } catch (t: Throwable) {
+            close()
+            throw t
+        }
     }
 
     private fun resolveRelativeTo(baseDir: String, href: String): String {
@@ -358,7 +366,7 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
             if (boundsOpt.outWidth <= 0 || boundsOpt.outHeight <= 0) return null
 
             var sample = 1
-            val maxDim = 2800 // High-resolution allowance for foldable main displays and high-DPI tablets
+            val maxDim = 1800 // Crisp on both 6" E-Ink (1072x1448) and tablets/foldables without risking OOM
             while (boundsOpt.outWidth / sample > maxDim || boundsOpt.outHeight / sample > maxDim) {
                 sample *= 2
             }
@@ -468,7 +476,7 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
         return ""
     }
 
-    private fun parseHtmlChapter(index: Int): CharSequence {
+    private fun parseHtmlChapter(index: Int, decodeImages: Boolean = true): CharSequence {
         if (index < 0 || index >= spine.size) return ""
         val chapterEntryName = spine[index]
         val entry = getZipEntry(chapterEntryName) ?: return ""
@@ -512,14 +520,18 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
 
         val decodedBitmaps = HashMap<String, Bitmap>()
         val spanned: CharSequence = try {
-            val getter = Html.ImageGetter { src ->
-                if (src.isNullOrBlank()) return@ImageGetter null
-                val bmp = decodeEpubBitmap(chapterEntryName, src) ?: return@ImageGetter null
-                decodedBitmaps[src] = bmp
-                @Suppress("DEPRECATION")
-                android.graphics.drawable.BitmapDrawable(bmp).apply {
-                    setBounds(0, 0, bmp.width.coerceAtLeast(1), bmp.height.coerceAtLeast(1))
+            val getter = if (decodeImages) {
+                Html.ImageGetter { src ->
+                    if (src.isNullOrBlank()) return@ImageGetter null
+                    val bmp = decodeEpubBitmap(chapterEntryName, src) ?: return@ImageGetter null
+                    decodedBitmaps[src] = bmp
+                    @Suppress("DEPRECATION")
+                    android.graphics.drawable.BitmapDrawable(bmp).apply {
+                        setBounds(0, 0, bmp.width.coerceAtLeast(1), bmp.height.coerceAtLeast(1))
+                    }
                 }
+            } else {
+                null
             }
             Html.fromHtml(html, Html.FROM_HTML_MODE_COMPACT, getter, null)
         } catch (_: Throwable) {
@@ -533,13 +545,15 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
             for (imgSpan in imgSpans) {
                 val s = ssb.getSpanStart(imgSpan)
                 val e = ssb.getSpanEnd(imgSpan)
-                val src = imgSpan.source ?: ""
-                val bmp = decodedBitmaps[src]
-                    ?: (imgSpan.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
-                    ?: decodeEpubBitmap(chapterEntryName, src)
                 ssb.removeSpan(imgSpan)
-                if (bmp != null && !bmp.isRecycled && s >= 0 && e > s && e <= ssb.length) {
-                    ssb.setSpan(BookImageSpan(bmp), s, e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                if (decodeImages) {
+                    val src = imgSpan.source ?: ""
+                    val bmp = decodedBitmaps[src]
+                        ?: (imgSpan.drawable as? android.graphics.drawable.BitmapDrawable)?.bitmap
+                        ?: decodeEpubBitmap(chapterEntryName, src)
+                    if (bmp != null && !bmp.isRecycled && s >= 0 && e > s && e <= ssb.length) {
+                        ssb.setSpan(BookImageSpan(bmp), s, e, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                    }
                 }
             }
 
@@ -606,17 +620,15 @@ class EpubContainer(path: String, customTitle: String? = null) : BookContainer {
         return spanned.toString().replace('\uFFFC', ' ').trim()
     }
 
-    override fun chapterSpanned(index: Int): CharSequence = parseHtmlChapter(index)
+    override fun chapterSpanned(index: Int): CharSequence = parseHtmlChapter(index, decodeImages = true)
 
     override fun chapterText(index: Int): String {
-        return parseHtmlChapter(index).toString()
-            .replace(HtmlPatterns.MULTI_WS, "\n")
-            .replace(HtmlPatterns.MULTI_NL, "\n\n")
-            .trim()
+        // Text-only path (0 bitmap decoding) with identical char offsets to chapterSpanned() for accurate search jumps
+        return parseHtmlChapter(index, decodeImages = false).toString()
     }
 
     override fun footnotesForChapter(index: Int): Map<String, String> {
-        if (!footnoteCache.containsKey(index)) parseHtmlChapter(index)
+        if (!footnoteCache.containsKey(index)) parseHtmlChapter(index, decodeImages = false)
         return footnoteCache[index] ?: emptyMap()
     }
 

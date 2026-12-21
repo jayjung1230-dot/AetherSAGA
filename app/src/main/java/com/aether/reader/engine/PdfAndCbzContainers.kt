@@ -205,16 +205,16 @@ class PdfContainer(
 
     @Volatile private var extractedPageTexts: List<String>? = null
     @Volatile private var textExtractStarted = false
+    private val textExtractLock = Any()
 
     fun warmTextCacheAsync() {
         if (extractedPageTexts != null || textExtractStarted) return
-        textExtractStarted = true
+        synchronized(textExtractLock) {
+            if (extractedPageTexts != null || textExtractStarted) return
+            textExtractStarted = true
+        }
         Thread({
-            try {
-                extractedPageTexts = if (sourcePath.isNotBlank()) PdfTextExtractor.extractPagesText(File(sourcePath)) else emptyList()
-            } catch (_: Throwable) {
-                extractedPageTexts = emptyList()
-            }
+            ensureExtractedTexts()
         }, "aether-pdf-text").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
@@ -241,11 +241,14 @@ class PdfContainer(
 
     private fun ensureExtractedTexts(): List<String> {
         extractedPageTexts?.let { return it }
-        val parsed = try {
-            if (sourcePath.isNotBlank()) PdfTextExtractor.extractPagesText(File(sourcePath)) else emptyList()
-        } catch (_: Throwable) { emptyList() }
-        extractedPageTexts = parsed
-        return parsed
+        synchronized(textExtractLock) {
+            extractedPageTexts?.let { return it }
+            val parsed = try {
+                if (sourcePath.isNotBlank()) PdfTextExtractor.extractPagesText(File(sourcePath)) else emptyList()
+            } catch (_: Throwable) { emptyList() }
+            extractedPageTexts = parsed
+            return parsed
+        }
     }
 
     override fun chapterText(index: Int): String {
