@@ -40,7 +40,33 @@ object GoogleDriveSyncHelper {
 
     const val REQ_CREATE_DRIVE_FILE = 951
     const val REQ_OPEN_DRIVE_FILE = 952
+    const val REQ_LINK_EXISTING_DRIVE_FILE = 953
     private const val GDRIVE_PACKAGE = "com.google.android.apps.docs"
+
+    /** Returns true only when [uriStr] actually points to Google Drive's cloud DocumentsProvider. */
+    fun isGoogleDriveUri(uriStr: String): Boolean {
+        if (uriStr.isBlank()) return false
+        return try {
+            val auth = Uri.parse(uriStr).authority.orEmpty().lowercase()
+            auth.contains("com.google.android.apps.docs") || auth.contains("google") && auth.contains("drive")
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /** Human-readable storage badge so users immediately see Cloud Drive vs accidental Local storage. */
+    fun describeStorageLocation(uriStr: String): String = when {
+        uriStr.isBlank() -> L10n.t("미지정", "Not linked")
+        isGoogleDriveUri(uriStr) -> L10n.t("☁ 구글 드라이브 (클라우드)", "☁ Google Drive (Cloud)")
+        else -> L10n.t("⚠ 기기 로컬 폴더 (드라이브 아님!)", "⚠ Device Local Storage (Not Drive!)")
+    }
+
+    fun isGoogleDriveAppInstalled(ctx: Context): Boolean = try {
+        ctx.packageManager.getPackageInfo(GDRIVE_PACKAGE, 0)
+        true
+    } catch (_: Throwable) {
+        false
+    }
 
     val AUTO_SAVE_INTERVAL_OPTIONS = intArrayOf(0, 5, 10, 15, 30)
 
@@ -116,6 +142,22 @@ object GoogleDriveSyncHelper {
         }
     }
 
+    /** Launches SAF document picker to link an existing Google Drive JSON file (more reliable on some Android 11 E-Ink ROMs). */
+    fun launchLinkExistingDriveSyncFile(activity: Activity) {
+        val intent = Intent(activity, com.aether.reader.app.DocumentPickerActivity::class.java).apply {
+            putExtra("EXTRA_MODE", "DRIVE_OPEN")
+        }
+        try {
+            activity.startActivityForResult(intent, REQ_LINK_EXISTING_DRIVE_FILE)
+        } catch (_: Throwable) {
+            android.widget.Toast.makeText(
+                activity,
+                L10n.t("시스템 파일 선택기를 열 수 없습니다.", "Document picker unavailable on this device."),
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
     /** Persists URI permissions and stores display name in Prefs. */
     fun persistUri(ctx: Context, prefs: Prefs, uri: Uri): String {
         try {
@@ -179,7 +221,7 @@ object GoogleDriveSyncHelper {
         }
     }
 
-    /** Directly shares the reading info JSON to the Google Drive app (or system share sheet fallback). */
+    /** Directly shares/uploads the reading info JSON to the Google Drive app (with chooser fallback). */
     suspend fun shareSyncJsonToGoogleDriveApp(activity: Activity, app: App): Boolean {
         val payload = withContext(Dispatchers.IO) { buildSyncJson(app.db, app.prefs) }
         return try {
@@ -187,28 +229,33 @@ object GoogleDriveSyncHelper {
             val file = File(dir, "AetherSAGA_ReadingSync.json")
             file.writeText(payload, Charsets.UTF_8)
             val uri = ShareFileProvider.uriForFile(activity, file)
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/json"
+            val baseIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "*/*"
                 putExtra(Intent.EXTRA_STREAM, uri)
-                putExtra(Intent.EXTRA_SUBJECT, "AetherSAGA Reading Sync")
-                clipData = ClipData.newRawUri("AetherSAGA Reading Sync", uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                putExtra(Intent.EXTRA_SUBJECT, "AetherSAGA_ReadingSync.json")
+                putExtra(Intent.EXTRA_TITLE, "AetherSAGA_ReadingSync.json")
+                clipData = ClipData.newRawUri("AetherSAGA_ReadingSync.json", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            val driveInstalled = try {
-                activity.packageManager.getPackageInfo(GDRIVE_PACKAGE, 0)
-                true
-            } catch (_: Throwable) { false }
-
+            val driveInstalled = isGoogleDriveAppInstalled(activity)
             if (driveInstalled) {
-                intent.setPackage(GDRIVE_PACKAGE)
-                activity.grantUriPermission(GDRIVE_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                activity.startActivity(intent)
-            } else {
-                activity.startActivity(
-                    Intent.createChooser(intent, L10n.t("구글 드라이브 / 클라우드로 공유", "Share to Google Drive / Cloud"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
+                try {
+                    val direct = Intent(baseIntent).apply {
+                        setPackage(GDRIVE_PACKAGE)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    activity.grantUriPermission(GDRIVE_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    activity.startActivity(direct)
+                    app.prefs.gdriveLastSavedAt = System.currentTimeMillis()
+                    return true
+                } catch (_: Throwable) {
+                    // Fallback to system chooser if direct package intent is rejected by ROM/Drive version
+                }
             }
+            activity.startActivity(
+                Intent.createChooser(baseIntent, L10n.t("구글 드라이브로 수동 업로드", "Upload to Google Drive"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
             app.prefs.gdriveLastSavedAt = System.currentTimeMillis()
             true
         } catch (_: Throwable) {

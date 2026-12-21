@@ -767,19 +767,39 @@ class LibraryActivity : Activity() {
         } else if (requestCode == com.aether.reader.features.sync.GoogleDriveSyncHelper.REQ_CREATE_DRIVE_FILE && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!
             val name = com.aether.reader.features.sync.GoogleDriveSyncHelper.persistUri(this, app.prefs, uri)
+            val isRealDrive = com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(uri.toString())
             scope.launch {
                 val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
                 com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(app)
-                val msg = if (ok) {
-                    L10n.t("☁ 구글 드라이브 파일 연결 및 저장 완료: $name", "☁ Linked & saved to Google Drive: $name")
-                } else {
-                    L10n.t("파일은 연결되었으나 초기 저장에 실패했습니다.", "File linked, but initial save failed.")
+                val msg = when {
+                    ok && isRealDrive -> L10n.t("☁ 구글 드라이브(클라우드) 파일 연결 및 저장 완료: $name", "☁ Linked & saved to Google Drive: $name")
+                    ok && !isRealDrive -> L10n.t(
+                        "⚠ 구글 드라이브가 아닌 기기 로컬 폴더에 저장되었습니다 ($name).\n탐색기 좌측 상단 [≡]에서 '드라이브'를 선택하거나 '드라이브 수동 업로드'를 이용해 주세요.",
+                        "⚠ Saved to LOCAL device storage ($name), not Google Drive.\nOpen top-left [≡] -> Drive, or use 'Manual Drive Upload'."
+                    )
+                    else -> L10n.t("파일은 연결되었으나 초기 저장에 실패했습니다.", "File linked, but initial save failed.")
+                }
+                Toast.makeText(this@LibraryActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        } else if (requestCode == com.aether.reader.features.sync.GoogleDriveSyncHelper.REQ_LINK_EXISTING_DRIVE_FILE && resultCode == RESULT_OK && data?.data != null) {
+            val uri = data.data!!
+            val name = com.aether.reader.features.sync.GoogleDriveSyncHelper.persistUri(this, app.prefs, uri)
+            val isRealDrive = com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(uri.toString())
+            scope.launch {
+                val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
+                com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(app)
+                val msg = when {
+                    ok && isRealDrive -> L10n.t("☁ 구글 드라이브 기존 파일 연결 및 저장 완료: $name", "☁ Linked existing Google Drive file: $name")
+                    !ok && isRealDrive -> L10n.t("☁ 드라이브 파일 연결 완료 ($name). 쓰기 제한 시 '드라이브 수동 업로드'를 이용해 주세요.", "☁ Linked ($name). If read-only, use 'Manual Drive Upload'.")
+                    else -> L10n.t("⚠ 기기 로컬 파일이 선택되었습니다 ($name). 드라이브 동기화는 좌측 상단 [≡] → '드라이브'에서 선택해 주세요.", "⚠ Local file selected ($name). Pick from [≡] -> Drive for cloud sync.")
                 }
                 Toast.makeText(this@LibraryActivity, msg, Toast.LENGTH_LONG).show()
             }
         } else if (requestCode == com.aether.reader.features.sync.GoogleDriveSyncHelper.REQ_OPEN_DRIVE_FILE && resultCode == RESULT_OK && data?.data != null) {
             val uri = data.data!!
-            val name = if (app.prefs.gdriveSyncUri.isBlank()) {
+            val isNewRealDrive = com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(uri.toString())
+            val isCurRealDrive = com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(app.prefs.gdriveSyncUri)
+            val name = if (app.prefs.gdriveSyncUri.isBlank() || (isNewRealDrive && !isCurRealDrive)) {
                 com.aether.reader.features.sync.GoogleDriveSyncHelper.persistUri(this, app.prefs, uri)
             } else {
                 app.prefs.gdriveSyncDisplayName.ifBlank { "Google Drive" }
@@ -2201,22 +2221,52 @@ class LibraryActivity : Activity() {
         box.addView(secHeader(L10n.t("☁ 백업 및 클라우드 동기화 (구글 드라이브 · 기기 저장)", "☁ Backup & Cloud Sync (Google Drive · Device)")))
         val gdriveCard = makeCard()
         val gdriveLinked = p.gdriveSyncUri.isNotBlank()
+        val gdriveIsCloud = com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(p.gdriveSyncUri)
         val gdriveStatusTv = TextView(this).apply {
+            val locDesc = com.aether.reader.features.sync.GoogleDriveSyncHelper.describeStorageLocation(p.gdriveSyncUri)
             val fileDesc = if (gdriveLinked) p.gdriveSyncDisplayName.ifBlank { "AetherSAGA_ReadingSync.json" }
-                else L10n.t("드라이브 파일 미지정 (수동 저장 · 기기 백업 가능)", "Drive file not linked (manual / local backup ready)")
+                else L10n.t("미지정", "Not linked")
             val intervalDesc = com.aether.reader.features.sync.GoogleDriveSyncHelper.formatIntervalLabel(p.gdriveAutoSaveMinutes)
-            text = L10n.t("• 대상 파일: $fileDesc\n• 자동 저장: $intervalDesc", "• Target: $fileDesc\n• Schedule: $intervalDesc")
+            val warnHint = if (gdriveLinked && !gdriveIsCloud) {
+                L10n.t("\n※ 현재 로컬 폴더가 지정됨 → '드라이브 수동 업로드'를 쓰거나 [≡]→'드라이브'로 다시 지정하세요.", "\n※ Linked to local storage -> Use 'Manual Drive Upload' or re-link via [≡]->Drive.")
+            } else ""
+            text = L10n.t("• 저장 위치: $locDesc\n• 대상 파일: $fileDesc\n• 자동 저장: $intervalDesc$warnHint", "• Location: $locDesc\n• Target: $fileDesc\n• Schedule: $intervalDesc$warnHint")
             setPtSize(7.6f)
             setTextColor(mutedCol)
             setPadding(0, 0, 0, dp(8))
         }
         gdriveCard.addView(gdriveStatusTv)
 
+        // Row 1: Link Drive File | Auto-Save Interval
         val gdriveRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         val gdriveLinkBtn = pillButton(L10n.t("☁ 드라이브 파일 지정", "☁ Link Drive File"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
-            showSystemNavigationBar()
-            com.aether.reader.features.sync.GoogleDriveSyncHelper.launchCreateDriveSyncFile(this@LibraryActivity)
+            val optNew = L10n.t("☁ 구글 드라이브에 새 파일 만들기 (탐색기 [≡]→드라이브)", "☁ Create New File in Drive ([≡] -> Drive)")
+            val optExisting = L10n.t("☁ 구글 드라이브 기존 파일 연결 (추천)", "☁ Link Existing Drive File (Recommended)")
+            val optCancel = L10n.t("취소", "Cancel")
+            val linkOpts = listOf(optNew, optExisting, optCancel)
+            listDialog(L10n.t("☁ 구글 드라이브 파일 지정 방법", "☁ Link Google Drive File"), linkOpts, onBack = { settingsMenu() }) { idx ->
+                when (linkOpts[idx]) {
+                    optNew -> {
+                        showSystemNavigationBar()
+                        Toast.makeText(
+                            this@LibraryActivity,
+                            L10n.t("탐색기 좌측 상단 [≡] 메뉴에서 '드라이브(Drive)'를 선택한 뒤 저장하세요!", "Tap top-left [≡] -> 'Drive' before saving!"),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        com.aether.reader.features.sync.GoogleDriveSyncHelper.launchCreateDriveSyncFile(this@LibraryActivity)
+                    }
+                    optExisting -> {
+                        showSystemNavigationBar()
+                        Toast.makeText(
+                            this@LibraryActivity,
+                            L10n.t("탐색기 좌측 상단 [≡] → '드라이브'에서 기존 백업 JSON 파일을 선택하세요.", "Tap [≡] -> 'Drive' and select your existing backup JSON."),
+                            Toast.LENGTH_LONG
+                        ).show()
+                        com.aether.reader.features.sync.GoogleDriveSyncHelper.launchLinkExistingDriveSyncFile(this@LibraryActivity)
+                    }
+                }
+            }
         }
         val gdriveIntervalBtn = pillButton(
             L10n.t("⏱ 자동 저장 (${if (p.gdriveAutoSaveMinutes > 0) "${p.gdriveAutoSaveMinutes}분" else "끄기"})", "⏱ Interval (${if (p.gdriveAutoSaveMinutes > 0) "${p.gdriveAutoSaveMinutes}m" else "Off"})"),
@@ -2232,8 +2282,8 @@ class LibraryActivity : Activity() {
                 val chosen = intervals[idx]
                 p.gdriveAutoSaveMinutes = chosen
                 com.aether.reader.features.sync.GoogleDriveSyncHelper.refreshAutoSaveSchedule(app)
-                if (chosen > 0 && p.gdriveSyncUri.isBlank()) {
-                    toast(L10n.t("${chosen}분 자동 저장이 설정되었습니다. 먼저 '드라이브 파일 지정'을 눌러 저장 위치를 선택해 주세요.", "Auto-save set to ${chosen}m. Please tap 'Link Drive File' to pick the Google Drive file."))
+                if (chosen > 0 && !com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(p.gdriveSyncUri)) {
+                    toast(L10n.t("${chosen}분 자동 저장 설정됨. '드라이브 파일 지정'에서 구글 드라이브 파일을 연결해 주세요.", "Auto-save set to ${chosen}m. Please link a Google Drive file."))
                 } else {
                     toast(com.aether.reader.features.sync.GoogleDriveSyncHelper.formatIntervalLabel(chosen))
                 }
@@ -2244,37 +2294,43 @@ class LibraryActivity : Activity() {
         gdriveRow1.addView(gdriveIntervalBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         gdriveCard.addView(gdriveRow1)
 
+        // Row 2: Direct Manual Upload to Google Drive App (always visible!) | Instant Save to Linked File
         val gdriveRow2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(0, dp(6), 0, 0)
         }
-        val gdriveSaveNowBtn = pillButton(
-            if (p.gdriveAutoSaveMinutes <= 0) L10n.t("💾 지금 백업/저장", "💾 Backup / Save Now")
-            else L10n.t("⬆ 지금 즉시 저장", "⬆ Save Now"),
-            inkCol, btnBg, btnBorder
-        ) {
+        val gdriveManualUploadBtn = pillButton(L10n.t("☁ 드라이브 수동 업로드", "☁ Manual Drive Upload"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
-            val optLinkedDrive = if (p.gdriveSyncUri.isNotBlank()) L10n.t("☁ 연결된 구글 드라이브 파일에 즉시 저장", "☁ Save to Linked Google Drive File") else null
-            val optDirectApp = L10n.t("☁ 구글 드라이브 앱으로 수동 공유/저장", "☁ Share / Save via Google Drive App")
-            val optLocalJson = L10n.t("💾 기기 Documents 폴더에 백업 저장 (.json)", "💾 Save Backup to Device Documents (.json)")
-            val optCancel = L10n.t("취소", "Cancel")
-            val opts = listOfNotNull(optLinkedDrive, optDirectApp, optLocalJson, optCancel)
-            listDialog(L10n.t("💾 백업 · 저장 위치 선택", "💾 Choose Backup Target"), opts, onBack = { settingsMenu() }) { idx ->
-                when (opts[idx]) {
-                    optLinkedDrive -> scope.launch {
-                        val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
-                        toast(if (ok) L10n.t("☁ 구글 드라이브 파일에 저장했습니다.", "☁ Saved to Google Drive file.") else L10n.t("드라이브 저장에 실패했습니다.", "Failed to save to Drive."))
-                    }
-                    optDirectApp -> scope.launch {
-                        val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
-                        if (!ok) toast(L10n.t("구글 드라이브 공유를 열 수 없습니다.", "Could not open Google Drive share."))
-                    }
-                    optLocalJson -> scope.launch {
-                        val f = backupManager.createBackup()
-                        Toast.makeText(this@LibraryActivity, L10n.t("백업 저장 완료:\n${f.path}", "Backup saved:\n${f.path}"), Toast.LENGTH_LONG).show()
-                    }
-                }
+            scope.launch {
+                val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.shareSyncJsonToGoogleDriveApp(this@LibraryActivity, app)
+                if (!ok) toast(L10n.t("구글 드라이브 앱 공유를 열 수 없습니다.", "Could not open Google Drive upload."))
             }
+        }
+        val gdriveSaveNowBtn = pillButton(L10n.t("⬆ 연결 파일 즉시 저장", "⬆ Save Linked File"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            if (p.gdriveSyncUri.isBlank()) {
+                toast(L10n.t("먼저 '드라이브 파일 지정' 또는 '드라이브 수동 업로드'를 이용해 주세요.", "Please link a Drive file or use 'Manual Drive Upload'."))
+                return@pillButton
+            }
+            scope.launch {
+                val ok = com.aether.reader.features.sync.GoogleDriveSyncHelper.saveToPersistedUri(app)
+                val realDrive = com.aether.reader.features.sync.GoogleDriveSyncHelper.isGoogleDriveUri(p.gdriveSyncUri)
+                val msg = when {
+                    ok && realDrive -> L10n.t("☁ 구글 드라이브(클라우드) 파일에 저장했습니다.", "☁ Saved to Google Drive (Cloud).")
+                    ok && !realDrive -> L10n.t("⚠ 연결된 기기 로컬 파일에 저장됨. 클라우드 저장은 '드라이브 수동 업로드'를 이용해 주세요.", "⚠ Saved to linked LOCAL file. Use 'Manual Drive Upload' for cloud.")
+                    else -> L10n.t("저장 실패 — '드라이브 수동 업로드'를 이용해 주세요.", "Save failed — please use 'Manual Drive Upload'.")
+                }
+                Toast.makeText(this@LibraryActivity, msg, Toast.LENGTH_LONG).show()
+            }
+        }
+        gdriveRow2.addView(gdriveManualUploadBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        gdriveRow2.addView(gdriveSaveNowBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        gdriveCard.addView(gdriveRow2)
+
+        // Row 3: Restore & Merge | Local Device Folder Backup
+        val gdriveRow3 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, dp(6), 0, 0)
         }
         val gdriveImportBtn = pillButton(L10n.t("📥 불러오기 · 병합", "📥 Restore & Merge"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
@@ -2286,6 +2342,11 @@ class LibraryActivity : Activity() {
                 when (opts[idx]) {
                     optFromDrive -> {
                         showSystemNavigationBar()
+                        Toast.makeText(
+                            this@LibraryActivity,
+                            L10n.t("탐색기 좌측 상단 [≡] → '드라이브'에서 백업 파일을 선택하세요.", "Tap [≡] -> 'Drive' to pick your backup file."),
+                            Toast.LENGTH_LONG
+                        ).show()
                         com.aether.reader.features.sync.GoogleDriveSyncHelper.launchOpenDriveSyncFile(this@LibraryActivity)
                     }
                     optFromLocal -> {
@@ -2310,9 +2371,16 @@ class LibraryActivity : Activity() {
                 }
             }
         }
-        gdriveRow2.addView(gdriveSaveNowBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
-        gdriveRow2.addView(gdriveImportBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        gdriveCard.addView(gdriveRow2)
+        val localBackupBtn = pillButton(L10n.t("💾 기기 폴더 백업", "💾 Local Backup"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            scope.launch {
+                val f = backupManager.createBackup()
+                Toast.makeText(this@LibraryActivity, L10n.t("기기 백업 저장 완료:\n${f.path}", "Local backup saved:\n${f.path}"), Toast.LENGTH_LONG).show()
+            }
+        }
+        gdriveRow3.addView(gdriveImportBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(6) })
+        gdriveRow3.addView(localBackupBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        gdriveCard.addView(gdriveRow3)
         box.addView(gdriveCard)
 
         // 3-B. 독서 기록 및 서재 관리 카드
