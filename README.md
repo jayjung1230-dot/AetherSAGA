@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Ultra-lightweight (~2.5 MB), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML) &amp; comic reader engineered for E-Ink devices and Android — with OPDS 1.2 catalog browser, Obsidian/Notion Markdown export, series/tag organizer, reading goals, PDF auto-crop/2-column slicing, CBZ spread split, EPUB tables/footnotes, offline StarDict dictionary &amp; WebDAV sync.</strong><br>
+  <strong>Ultra-lightweight (~3.9 MB incl. 9-Language UI &amp; 9 Illustrated Guides), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML) &amp; comic reader engineered for E-Ink devices and Android — with 9 native languages, 2-page manga/PDF spread (RTL/LTR), PDF text search, USB-C DAC &amp; remote TTS, OPDS 1.2, Obsidian/Notion Markdown export, StarDict &amp; Google Drive/WebDAV sync.</strong><br>
   <em>"Aether SAGA, journeys through endless stories"</em>
 </p>
 
@@ -19,7 +19,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-2.9-blue.svg" alt="Version 2.9" />
   <img src="https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026%2B)-green.svg" alt="Platform" />
-  <img src="https://img.shields.io/badge/APK%20Size-~2.5%20MB%20(with%2024--Diagram%20Guide)-success.svg" alt="APK Size" />
+  <img src="https://img.shields.io/badge/APK%20Size-~3.9%20MB%20(9--Lang%20UI%20%2B%209%20Guides)-success.svg" alt="APK Size" />
+  <img src="https://img.shields.io/badge/Languages-9%20(KO%20%2B%20DE%2FEN%2FES%2FFR%2FIT%2FJA%2FZH)-purple.svg" alt="9 Languages" />
   <img src="https://img.shields.io/badge/Dependencies-Zero%20Heavy%20Libs-orange.svg" alt="Dependencies" />
   <img src="https://img.shields.io/badge/license-Apache%202.0-lightgrey.svg" alt="License" />
 </p>
@@ -33,7 +34,7 @@
 
 ## 📖 Overview
 
-**Aether SAGA** is an ultra-lightweight (~2.5 MB), battery-efficient Android reader engineered specifically for **E-Ink devices** (monochrome & color e-paper) as well as modern **Android smartphones, tablets, and foldables/clamshells**.
+**Aether SAGA** is an ultra-lightweight (~3.9 MB including 9-language UI packs and 9 illustrated Official User Guide EPUBs), battery-efficient Android reader engineered specifically for **E-Ink devices** (monochrome & color e-paper) as well as modern **Android smartphones, tablets, and foldables/clamshells**.
 
 Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide/Coil, no Retrofit/OkHttp, no AppCompat, no WebView/MuPDF), Aether SAGA delivers lightning-fast cold startups, pro-grade **PDF auto-crop / half-split / 2-column slicing & text-layer search/copy**, **CBZ `BitmapRegionDecoder` spread splitting**, **EPUB native Canvas tables, code/quote blocks & single-tap inline footnotes**, **zero-dependency DOCX/ODT/HTML support**, an **offline StarDict dictionary**, **E-Ink zero-drag cross-page sentence selection**, **Google Drive auto-save & WebDAV 3-way highlight merging**, and live fold/unfold responsive repagination.
 

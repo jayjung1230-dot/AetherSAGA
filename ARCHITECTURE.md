@@ -1,10 +1,10 @@
 # Aether SAGA – Architecture Overview
 
-> **Version:** `Ver. 2.8` (Official Release • 2026-12-13)  
+> **Version:** `Ver. 2.9` (Official Release • 2026-12-21)  
 > *"Aether SAGA, journeys through endless stories"*  
 > **Release Notes:** [RELEASE_NOTES.md](./RELEASE_NOTES.md)
 
-## E-Ink vs. LCD/OLED Feature Bifurcation Summary (Ver. 2.6)
+## E-Ink vs. LCD/OLED Feature Bifurcation Summary (Ver. 2.9)
 
 | Dimension | E-Ink Devices (`MONO_EINK` / `COLOR_EINK`) | LCD / OLED Devices (`LCD_OLED` incl. Fold & Flip) |
 | :--- | :--- | :--- |
@@ -22,18 +22,19 @@ app/            UI (Activities, Compose-free Views), ViewModels, DI wiring (manu
  └ features/      Modular Single-Responsibility Feature Packages:
     ├ dict/         StarDictEngine (Zero-dependency offline .ifo/.idx/.dict/.dict.dz RA engine)
     ├ gemini/       GeminiApiClient (Direct HTTPS REST), DiscussionCardSynthesizer (1080p SNS Card)
-    ├ library/      LibraryOrganizer (SeriesGroupingHelper, Book Tags & Batch Tagging Dialog)
+    ├ library/      LibraryOrganizer (SeriesGroupingHelper, Book Tags & Batch Tagging), BookMetadataEditorDialog
     ├ memo/         CrossBookSerendipityEngine, EvolutionTimelineEngine, KnowledgeGraphEngine, AdvancedMemoShareDialogs
     ├ opds/         OpdsCatalogClient, OpdsFeedParser & OpdsBrowserDialog (Zero-dependency OPDS 1.2 Atom Client)
     ├ stats/        StatsCardRenderer (Canvas Infographic), ReadingGoalHelper (Daily & Yearly Goals)
-    ├ share/        QuoteCardRenderer, HighlightsZipExporter, MarkdownNoteExporter (Obsidian/Notion), DirectEmailSender, AndroidShareHelper
-    ├ sync/         WebDavSyncManager (Remote Whispersync, 3-Way Highlight Merge & Offline Queue)
-    └ tts/          TtsEngineController (Streaming Multi-Speaker TTS)
+    ├ share/        QuoteCardRenderer, ImageCardRenderer, HighlightsZipExporter, MarkdownNoteExporter (Obsidian/Notion), DirectEmailSender, AndroidShareHelper
+    ├ sync/         WebDavSyncManager (Remote Cloud Sync, 3-Way Highlight Merge & Offline Queue), GoogleDriveSyncHelper (SAF Auto-Save & Manual Upload)
+    ├ viewer/       ImageZoomDialog (Pinch-to-Zoom & Pan), SpreadPairingHelper (2-Page RTL/LTR & +1p Shift)
+    └ tts/          TtsEngineController (USB-C DAC/BT Safe TTS & Curated Voice Picker), MediaButtonSessionHelper (Foreground Inline Remote)
 domain/         Pure Kotlin: UseCases, models, repository interfaces, DisplayStrategy contracts
-data/           Room DB, SAF/File scanner, Persistent CoverCache, settings (Prefs)
+data/           Room DB, SAF/File scanner, Persistent CoverCache, settings (Prefs), L10n (9-language JSON packs in assets/i18n/)
 engine/         Modular zero-dependency reader containers & paging:
-                Containers (router/sniffer), EpubContainer, BookTableSpan (tables & FootnoteLinkSpan),
-                PdfAndCbzContainers (PDF auto-crop/2-col/half-split & CBZ spread split),
+                Containers (router/sniffer), EpubContainer, BookTableSpan (tables, code/quote blocks & FootnoteLinkSpan),
+                PdfAndCbzContainers (PDF auto-crop/2-col/half-split/2-page spread & CBZ spread), PdfTextExtractor (FlateDecode + ToUnicode CMap),
                 DocxAndHtmlContainers (DOCX/ODT/HTML), MobiContainer, TxtContainer,
                 PagingEngineImpl, ReaderMode
 comic/          ArchiveStreamManager (BitmapRegionDecoder region split), SubsampledBitmapDecoder
@@ -59,7 +60,7 @@ H/W 특성에 맞춘 이원화 UX 설계를 통해 극단적인 반응성과 시
    - `LCD/OLED`: 기기 내장 스피커를 통한 다이렉트 낭독 허용.
 3. **6인치 최적화 모달 다이얼로그 (Unified Modal Geometry, `showWithOptimalWidth`)**:
    - 설정, 조판, 화면/회전, 보조도구 대화상자 모두 균일한 규격(세로 기준 좌우 12% 여백, 상하 20% 여백, 2dp 고대비 테두리 박스) 안에서 렌더링되어 6인치 E-Ink 화면에서 일체감 있는 조작 환경 제공.
-4. **Whispersync 다기기 독서 위치 동기화**:
+4. **다기기 독서 위치 클라우드 동기화 (Cloud Position Sync)**:
    - `E-Ink`: 화면 깜빡임/불필요한 전체 리프레시 방지를 위해 제로 애니메이션 고대비 인스턴트 대화상자 (`showWithOptimalWidth`) 사용.
    - `LCD/OLED`: 상단 플로팅 알림 스낵바 카드 (부드러운 Slide-in/out 애니메이션, 8초 자동 숨김, 원클릭 이어읽기 점프 버튼).
 5. **인라인 각주 팝업 (Inline Footnote Resolver)**:
@@ -127,12 +128,11 @@ H/W 특성에 맞춘 이원화 UX 설계를 통해 극단적인 반응성과 시
    - 서브 메뉴 팝업 시 `[◀ 뒤로]`와 `[✕]`를 상단 1열에, 메뉴 제목을 하단 2열로 분리하여 조작 버튼과 제목 간 시각적 혼선 원천 방지.
    - 서재 메인 GridView 및 모든 스크롤 컨테이너에 상시 고대비 수직 스크롤바(`enableVisibleScrollbar`) 탑재 및 우측 10dp 안전 거터(Gutter) 표준화로 내부 카드·입력창과의 테두리 겹침 현상 원천 차단.
    - 독서 보조도구 내 실효성 낮은 '실험적 기능' 토글 영구 삭제.
-24. **초경량 이중 언어(한국어/영어) 및 시스템 로케일 자동 감지 아키텍처 (Bilingual Architecture)**:
-   - `L10n.kt` 및 Android `Configuration` 기반 순수 인라인 다국어 처리로 외부 i18n 라이브러리 없이 0KB 메모리 오버헤드 달성.
-   - 최초 실행 시 시스템 로케일 추종 원칙: 시스템 언어가 한국어(`ko`)인 경우 한국어, 그 외 모든 언어는 영어(`en`)로 자동 확정.
-   - 설정 메뉴 내 오직 한국어(Korean)와 English(영어) 2대 언어 전용 옵션을 제공하며, 변경 즉시 영속화되어 다음 실행에서도 동일하게 유지.
-   - `attachBaseContext` 및 `createConfigurationContext`를 통해 서재, 뷰어 툴바, 목차 및 통계 리포트 전반에 실시간 반영.
-   - **전면적 영문화 (Full English Localization)**: 서재 책장, 검색, 일괄 삭제 모달, 태블릿 안내, 이메일 본문, 통계 대시보드(지표, 날짜 `MMM d, yyyy`, 완독도서 섹션), 북마크 토스트까지 잔여 한글 없이 완전 영문화.
+24. **초경량 9개국어 글로벌 로컬라이제이션 & 9개국어 도해 공식 가이드 (9-Language Localization Architecture)**:
+   - `L10n.kt` + `assets/i18n/{de,es,fr,it,ja,zh-CN,zh-TW}.json` 기반 초경량 JSON 사전 로딩 (한국어·영어는 인라인 0ms, 기타 7개 언어는 활성 언어 1개만 메모리 적재).
+   - **언어 선택 순서**: 한국어(`ko`, 최우선 기본) → 알파벳순 8개 언어(`Deutsch`, `English`, `Español`, `Français`, `Italiano`, `日本語`, `简体中文`, `繁體中文`).
+   - 중국 본토 간체(`zh-CN`)와 대만 번체(`zh-TW`)의 전자책 전문 용어를 엄격히 구분하고, 6인치 E-Ink 퀵바 5버튼의 오버플로우 0건을 검증.
+   - 9개 언어별 네이티브 폰트 도해가 포함된 공식 사용 설명서 EPUB 9종(`assets/books/AetherSAGA_User_Guide*.epub`)을 번들링하여 언어 전환 시 해당 언어 가이드를 즉시 열람 가능.
 25. **독서 노트 공유 SNS 확장 (Email & Social Media Note Sharing)**:
    - 기존의 이메일 공유 창(`showEmailShareDialog`) 및 도서 내보내기 메뉴에서 Instagram, Threads, X, Facebook 독서 카드 생성 모달로 즉시 연결하는 다이렉트 브릿지 버튼 제공.
 26. **화면 표시 디테일 최적화 (Micro-Typography & Scrubber 2-Line UI)**:
@@ -177,7 +177,7 @@ H/W 특성에 맞춘 이원화 UX 설계를 통해 극단적인 반응성과 시
 | Page bitmap pool | 3 × (1448×1072) ALPHA_8 / RGB_565 ≈ 1.5 MB (mono) / 3.1 MB (color) each |
 | Native layout chunk | 1 chapter at a time, streamed; arena allocator, freed on chapter swap |
 | Cover cache | grayscale WebP on external SD, LruCache ≤ 8 MB in RAM |
-| APK | < 2.3 MB (Debug unminified) / ~530 KB (Release R8 full mode), no Glide/Retrofit/Hilt |
+| APK | ~3.9 MB (Release R8 full mode, incl. 9-language UI packs + 9 illustrated User Guide EPUBs), no Glide/Retrofit/Hilt/Compose/WebView |
 
 Mono mode renders to `ALPHA_8` (8-bit gray) — a 4× saving vs ARGB_8888 and exactly what 고대비 E-Ink needs.
 

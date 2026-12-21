@@ -1,12 +1,12 @@
 # Aether SAGA – Release Notes
 
-## [Ver. 2.9] - 2026-12-20
-*2-Page Facing Spread (CBZ/CBR/ZIP & Scanned PDF) with RTL/LTR & +1p Shift, Book Metadata Direct Editor, EPUB Code Blocks & Blockquotes, Zero-Dependency PDF Text Layer Search & Copy, Highlights Live Search & Nested EPUB TOC*
+## [Ver. 2.9] - 2026-12-21
+*9-Language Global UI & 9 Illustrated User Guides, USB-C DAC & Inline Remote TTS, 2-Page Facing Spread (CBZ/CBR/ZIP & Scanned PDF) with RTL/LTR & +1p Shift, Book Metadata Direct Editor, EPUB Code Blocks & Blockquotes, Zero-Dependency PDF Text Layer Search & Copy, Hardened Google Drive Sync & Nested EPUB TOC*
 
 ---
 
 ### 🌟 Ver. 2.9 개요 (Overview)
-**Aether SAGA Ver. 2.9**는 기존 모든 기능의 안정성과 초경량(~2.54MB) 정책을 유지한 채, **만화/스캔본 PDF 2장 양면 펼쳐보기(우철·좌철·짝 맞추기)·서재 관리 완성도·기술서/인문서 EPUB 조판 품질·PDF 텍스트 검색/복사·독서 기록 탐색성**을 전면 끌어올린 릴리즈입니다.
+**Aether SAGA Ver. 2.9**는 기존 모든 기능의 안정성과 초경량 정책(**9개국어 UI 팩 + 9개국어 도해 공식 사용 설명서 EPUB 9종 포함 ~3.9MB**)을 유지한 채, **9개국어 글로벌 현지화·USB-C DAC 이어폰 및 인라인 리모콘 TTS·만화/스캔본 PDF 2장 양면 펼쳐보기(우철·좌철·짝 맞추기)·서재 관리 완성도·기술서/인문서 EPUB 조판 품질·PDF 텍스트 검색/복사·구글 드라이브 동기화**를 전면 끌어올린 릴리즈입니다.
 
 0. **만화책(`CBZ/CBR/ZIP`) & 스캔본 `PDF` 2장 양면 펼쳐보기 · 우철(RTL)/좌철(LTR) · 짝 맞추기 (`SpreadPairingHelper`, `PdfAndCbzContainers.kt`, `ArchiveStreamManager.kt`, `ReaderActivity.kt`)**:
    - **2장 양면 보기 (`자동 / 항상 2장 / 항상 1장`)**: LCD/OLED 가로 화면·태블릿·펼친 폴더블에서 자동으로 2장 나란히 표시(중앙 접힘선 밀착 정렬), 세로·E-Ink에서는 1장 보기 유지.

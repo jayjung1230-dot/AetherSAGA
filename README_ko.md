@@ -1,8 +1,8 @@
 # Aether SAGA (에테르 사가) - journeys through endless stories
 
-> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.9` (2026. 12. 20 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
-> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `docx` • `opds` • `obsidian` • `stardict` • `전자책` • `리더기` • `뷰어`  
-> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~2.5MB) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
+> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.9` (2026. 12. 21 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
+> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `manga` • `docx` • `opds` • `obsidian` • `stardict` • `multilingual` • `tts` • `전자책` • `리더기` • `뷰어`  
+> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~3.9MB, 9개국어 UI & 도해 설명서 9종 포함) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
 > *"Aether SAGA, journeys through endless stories"*
 
 **Aether SAGA**는 전자종이(흑백/컬러 E-Ink) 리더기와 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED) 환경 모두에서 **극도의 반응 속도, 2GB RAM 메모리 효율성, 최적의 배터리 수명, 방해 없는 독서 공간**을 제공하기 위해 설계된 네이티브 안드로이드 전자책 리더입니다.
