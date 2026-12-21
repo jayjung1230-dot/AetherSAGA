@@ -4385,7 +4385,6 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
     private fun showEinkTtsVoiceDialog() {
         val p = app.prefs
-        val voices = tts.getAvailableVoices()
         val items = mutableListOf<String>()
         val actions = mutableListOf<() -> Unit>()
 
@@ -4439,25 +4438,29 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
         }
 
-        // 3. Offline Voices with speaker preview
-        if (voices.isNotEmpty()) {
-            for (v in voices) {
-                val isCur = (v.name == p.ttsVoiceName)
-                val typeStr = if (v.isNetworkConnectionRequired) "(Online)" else "(오프라인)"
-                val label = "🔊 [음성] ${v.name} $typeStr"
-                items.add((if (isCur) "✓ " else "  ") + label)
-                actions.add {
-                    p.ttsVoiceName = v.name
-                    tts.setVoiceByName(v.name)
-                    updateTtsVoiceDisplay()
-                    val shortName = v.name.split("-").lastOrNull() ?: v.name
-                    tts.speakSample(
-                        L10n.t("안녕하세요. $shortName 음성입니다.", "Hello, this is $shortName voice."),
-                        v.name,
-                        p.ttsPitch
-                    )
-                    toast(L10n.t("음성 변경: ${v.name}", "Voice set: ${v.name}"))
-                }
+        // 3. Curated Korean Offline Voices (compact 4-6 speakers, no -local/-network duplicates)
+        val koVoices = tts.getCuratedVoices("ko", 8)
+        for ((vIdx, v) in koVoices.withIndex()) {
+            val isCur = (v.name == p.ttsVoiceName)
+            val friendly = tts.formatFriendlyVoiceLabel(v, vIdx)
+            items.add((if (isCur) "✓ " else "  ") + "🔊 $friendly")
+            actions.add {
+                p.ttsVoiceName = v.name
+                tts.setVoiceByName(v.name)
+                updateTtsVoiceDisplay()
+                tts.speakSample(
+                    L10n.t("안녕하세요. $friendly 입니다.", "Hello, this is $friendly."),
+                    v.name,
+                    p.ttsPitch
+                )
+                toast(L10n.t("음성 변경: $friendly", "Voice set: $friendly"))
+            }
+        }
+        val enVoices = tts.getCuratedVoices("en", 8)
+        if (enVoices.isNotEmpty()) {
+            items.add("  " + L10n.t("🌐 [영어 원서용] 영어 주요 음성 보기 (${enVoices.size}개)", "🌐 [English Books] English Voices (${enVoices.size})"))
+            actions.add {
+                showEnglishVoicesPickerDialog(enVoices) { showEinkTtsVoiceDialog() }
             }
         } else {
             val isCur = p.ttsVoiceName.isBlank()
@@ -4627,26 +4630,29 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
         }
 
-        // 6. System Voices with speaker preview
-        val voices = tts.getAvailableVoices()
-        if (voices.isNotEmpty()) {
-            for (v in voices) {
-                val isCur = (v.name == p.ttsVoiceName)
-                val typeStr = if (v.isNetworkConnectionRequired) "(Online)" else "(Local)"
-                val label = "🔊 [음성] ${v.name} $typeStr"
-                items.add((if (isCur) "✓ " else "  ") + label)
-                actions.add {
-                    p.ttsVoiceName = v.name
-                    tts.setVoiceByName(v.name)
-                    updateTtsVoiceDisplay()
-                    val shortName = v.name.split("-").lastOrNull() ?: v.name
-                    tts.speakSample(
-                        L10n.t("안녕하세요. $shortName 음성입니다.", "Hello, this is $shortName voice."),
-                        v.name,
-                        p.ttsPitch
-                    )
-                    toast(L10n.t("음성 변경: ${v.name}", "Voice set: ${v.name}"))
-                }
+        // 6. Curated Korean Offline Voices (compact list) + Separate English Submenu
+        val koVoices = tts.getCuratedVoices("ko", 8)
+        for ((vIdx, v) in koVoices.withIndex()) {
+            val isCur = (v.name == p.ttsVoiceName)
+            val friendly = tts.formatFriendlyVoiceLabel(v, vIdx)
+            items.add((if (isCur) "✓ " else "  ") + "🔊 $friendly")
+            actions.add {
+                p.ttsVoiceName = v.name
+                tts.setVoiceByName(v.name)
+                updateTtsVoiceDisplay()
+                tts.speakSample(
+                    L10n.t("안녕하세요. $friendly 입니다.", "Hello, this is $friendly."),
+                    v.name,
+                    p.ttsPitch
+                )
+                toast(L10n.t("음성 변경: $friendly", "Voice set: $friendly"))
+            }
+        }
+        val enVoices = tts.getCuratedVoices("en", 8)
+        if (enVoices.isNotEmpty()) {
+            items.add("  " + L10n.t("🌐 [영어 원서용] 영어 주요 음성 보기 (${enVoices.size}개)", "🌐 [English Books] English Voices (${enVoices.size})"))
+            actions.add {
+                showEnglishVoicesPickerDialog(enVoices) { showLcdTtsVoiceStudioDialog() }
             }
         }
 
@@ -4654,6 +4660,23 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             if (idx in actions.indices) {
                 actions[idx].invoke()
             }
+        }
+    }
+
+    private fun showEnglishVoicesPickerDialog(enVoices: List<android.speech.tts.Voice>, onBack: () -> Unit) {
+        val p = app.prefs
+        val labels = enVoices.mapIndexed { idx, v ->
+            val isCur = (v.name == p.ttsVoiceName)
+            (if (isCur) "✓ " else "  ") + "🔊 " + tts.formatFriendlyVoiceLabel(v, idx)
+        }
+        listDialog(L10n.t("🌐 영어 주요 음성 선택 (US / GB)", "🌐 Select English Voice (US / GB)"), labels, onBack = onBack) { idx ->
+            val v = enVoices.getOrNull(idx) ?: return@listDialog
+            val friendly = tts.formatFriendlyVoiceLabel(v, idx)
+            p.ttsVoiceName = v.name
+            tts.setVoiceByName(v.name)
+            updateTtsVoiceDisplay()
+            tts.speakSample("Hello, this is Aether SAGA reading voice.", v.name, p.ttsPitch)
+            toast(L10n.t("음성 변경: $friendly", "Voice set: $friendly"))
         }
     }
 

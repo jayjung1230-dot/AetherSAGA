@@ -86,6 +86,50 @@ class TtsEngineController(
         return emptyList()
     }
 
+    /**
+     * Returns a compact, deduplicated list of offline-preferred voices for [language]
+     * (removes `-local` / `-network` duplicates per speaker and restricts English to US/GB).
+     */
+    fun getCuratedVoices(language: String = "ko", maxCount: Int = 8): List<Voice> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) return emptyList()
+        val all = tts?.voices ?: return emptyList()
+        val filtered = all.filter { v ->
+            if (!v.locale.language.equals(language, ignoreCase = true)) return@filter false
+            if (language.equals("en", ignoreCase = true)) {
+                val c = v.locale.country.uppercase(Locale.ROOT)
+                c == "US" || c == "GB" || c.isEmpty()
+            } else {
+                true
+            }
+        }
+        // Deduplicate speakers that appear as both "-local" and "-network", preferring offline local voices
+        val bySpeaker = LinkedHashMap<String, Voice>()
+        for (v in filtered.sortedWith(compareBy<Voice> { it.isNetworkConnectionRequired }.thenByDescending { it.quality }.thenBy { it.name })) {
+            val key = v.name
+                .removeSuffix("-local")
+                .removeSuffix("-network")
+                .lowercase(Locale.ROOT)
+            if (!bySpeaker.containsKey(key)) {
+                bySpeaker[key] = v
+            }
+        }
+        val offlineOnly = bySpeaker.values.filter { !it.isNetworkConnectionRequired }
+        val result = if (offlineOnly.isNotEmpty()) offlineOnly else bySpeaker.values.toList()
+        return result.take(maxCount)
+    }
+
+    fun formatFriendlyVoiceLabel(v: Voice, index: Int): String {
+        val parts = v.name.removeSuffix("-local").removeSuffix("-network").split("-")
+        val code = parts.lastOrNull()?.takeIf { it.isNotBlank() } ?: v.name
+        val netTag = if (v.isNetworkConnectionRequired) " · 온라인" else ""
+        return if (v.locale.language.equals("ko", ignoreCase = true)) {
+            "한국어 음성 ${index + 1} ($code$netTag)"
+        } else {
+            val country = v.locale.country.uppercase(Locale.ROOT).ifBlank { "EN" }
+            "영어 음성 ${index + 1} ($country · $code$netTag)"
+        }
+    }
+
     fun speakSample(text: String, voiceName: String? = null, pitch: Float? = null) {
         ensureInitialized {
             pitch?.let { tts?.setPitch(it) }
