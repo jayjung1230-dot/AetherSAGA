@@ -44,12 +44,18 @@ object StatsAggregator {
     private fun formatDate(date: Date): String = dateFormatLocal.get()!!.format(date)
 
     fun formatWeeklyLabel(date: Date, isKorean: Boolean = com.aether.reader.data.L10n.isKorean): String {
-        return if (isKorean) {
-            SimpleDateFormat("MM/dd E", Locale.KOREAN).format(date)
+        if (isKorean) {
+            return SimpleDateFormat("MM/dd E", Locale.KOREAN).format(date)
+        }
+        val loc = com.aether.reader.data.L10n.toLocale(com.aether.reader.data.L10n.language).let {
+            if (it.language == "ko") Locale.US else it
+        }
+        return if (loc.language == "ja" || loc.language == "zh") {
+            SimpleDateFormat("MM/dd E", loc).format(date)
         } else {
-            val month = SimpleDateFormat("MMM", Locale.US).format(date).uppercase(Locale.US)
-            val day = SimpleDateFormat("d", Locale.US).format(date)
-            val dow = SimpleDateFormat("EEE", Locale.US).format(date)
+            val month = SimpleDateFormat("MMM", loc).format(date).uppercase(loc)
+            val day = SimpleDateFormat("d", loc).format(date)
+            val dow = SimpleDateFormat("EEE", loc).format(date)
             "$month $day, $dow"
         }
     }
@@ -162,7 +168,7 @@ object StatsAggregator {
                 val ymPrefix = String.format(Locale.US, "%04d-%02d", curYear, curMonth)
                 val mBooks = completedBooks.filter { it.completedDate.startsWith(ymPrefix) }
                     .sortedByDescending { it.completedAt }
-                val mName = if (L10n.isKorean) "${curMonth}월" else DateFormatSymbols.getInstance(Locale.US).shortMonths[curMonth - 1]
+                val mName = if (L10n.isKorean) "${curMonth}월" else DateFormatSymbols.getInstance(L10n.toLocale(L10n.language)).shortMonths[curMonth - 1]
                 val monthSummary = MonthlyCompletedSummary(ymPrefix, curMonth, mName, mBooks.size, mBooks)
 
                 val insight = buildMonthlyInsight(weekPoints, totalMin, totalPgs, mBooks.size)
@@ -205,7 +211,7 @@ object StatsAggregator {
                     totalPgs += mPgs
                     val v = if (metric == StatsMetric.TIME) mMin else mPgs
                     val unit = if (metric == StatsMetric.TIME) (if (L10n.isKorean) "분" else "m") else "p"
-                    val mLabel = if (L10n.isKorean) "${m}월" else DateFormatSymbols.getInstance(Locale.US).shortMonths[m - 1]
+                    val mLabel = if (L10n.isKorean) "${m}월" else DateFormatSymbols.getInstance(L10n.toLocale(L10n.language)).shortMonths[m - 1]
                     monthPoints.add(StatsPoint(mLabel, v, if (v > 0) "$v$unit" else ""))
                 }
 
@@ -234,7 +240,7 @@ object StatsAggregator {
                     val bList = yearBooks.filter { it.completedDate.startsWith(ym) }
                         .sortedByDescending { it.completedAt }
                     if (bList.isNotEmpty()) {
-                        val mName = if (L10n.isKorean) "${m}월" else DateFormatSymbols.getInstance(Locale.US).shortMonths[m - 1]
+                        val mName = if (L10n.isKorean) "${m}월" else DateFormatSymbols.getInstance(L10n.toLocale(L10n.language)).shortMonths[m - 1]
                         monthlyGroups.add(MonthlyCompletedSummary(ym, m, mName, bList.size, bList))
                     }
                 }

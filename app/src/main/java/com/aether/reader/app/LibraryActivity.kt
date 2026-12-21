@@ -92,10 +92,13 @@ class LibraryActivity : Activity() {
     private var cardBgCol = ReaderTheme.EINK_CARD_BG
     private var borderCol = ReaderTheme.EINK_BORDER
 
+    private var createdLanguage: String = "ko"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         app = application as App
         L10n.applyLocale(this, app.prefs.getEffectiveLanguage(this))
+        createdLanguage = L10n.language
         overridePendingTransition(0, 0)
 
         applyThemeColors()
@@ -538,6 +541,10 @@ class LibraryActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        if (L10n.language != createdLanguage) {
+            recreate()
+            return
+        }
         updateGridColumns()
         window.decorView.hideSystemBars()
     }
@@ -665,15 +672,15 @@ class LibraryActivity : Activity() {
                 }
                 val baseSummary = if (rawList.size != allBooks.size) {
                     if (L10n.isKorean) "$shelfName ${rawList.size}권 (전체 ${allBooks.size}권)"
-                    else "$shelfName ${rawList.size} (Total ${allBooks.size})"
+                    else "$shelfName (${rawList.size}/${allBooks.size})"
                 } else {
                     if (L10n.isKorean) "$shelfName ${allBooks.size}권"
-                    else "$shelfName ${allBooks.size} books"
+                    else "$shelfName (${allBooks.size})"
                 }
                 val p = app.prefs
                 val todayStr = if (p.todayPages > 0 || p.todayMinutes > 0) {
                     if (L10n.isKorean) "  •  오늘 독서 ${p.todayMinutes}분 (${p.todayPages}p)"
-                    else "  •  Today: ${p.todayMinutes}m (${p.todayPages}p)"
+                    else "  •  ${L10n.t("오늘 읽음", "Read today")}: ${p.todayMinutes}m (${p.todayPages}p)"
                 } else ""
                 summaryText.text = "$baseSummary$todayStr"
             }
@@ -1429,7 +1436,7 @@ class LibraryActivity : Activity() {
         deleteBtn.alpha = if (count > 0) 1.0f else 0.5f
         summaryText.text = if (isSelectMode) {
             if (L10n.isKorean) "${count}권 선택됨 (전체 ${items.size}권)"
-            else "$count selected (of ${items.size})"
+            else "${L10n.t("선택", "Select")}: $count / ${items.size}"
         } else {
             val selShelf = app.prefs.selectedShelf
             val shelfName = when (selShelf) {
@@ -1438,10 +1445,10 @@ class LibraryActivity : Activity() {
                 else -> "[$selShelf]"
             }
             val base = if (L10n.isKorean) "$shelfName ${items.size}권 (전체 ${allBooks.size}권)"
-                       else "$shelfName: ${items.size} books (Total: ${allBooks.size})"
+                       else "$shelfName (${items.size}/${allBooks.size})"
             val todayStr = if (app.prefs.todayPages > 0 || app.prefs.todayMinutes > 0) {
                 if (L10n.isKorean) "  •  오늘 독서 ${app.prefs.todayMinutes}분 (${app.prefs.todayPages}p)"
-                else "  •  Today: ${app.prefs.todayMinutes}m (${app.prefs.todayPages}p)"
+                else "  •  ${L10n.t("오늘 읽음", "Read today")}: ${app.prefs.todayMinutes}m (${app.prefs.todayPages}p)"
             } else ""
             "$base$todayStr"
         }
@@ -2505,7 +2512,9 @@ class LibraryActivity : Activity() {
         val guideBtn = pillButton(L10n.t("📖 공식 사용 설명서 열기 (User Guide)", "📖 Official User Guide"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
             scope.launch {
-                val guide = seedDefaultGuideBookIfNeeded() ?: allBooks.firstOrNull { it.path.contains("AetherSAGA_User_Guide") }
+                val guide = seedDefaultGuideBookIfNeeded()
+                    ?: allBooks.firstOrNull { it.path.endsWith(L10n.currentGuideFileName()) }
+                    ?: allBooks.firstOrNull { it.path.contains("AetherSAGA_User_Guide") }
                 if (guide != null) {
                     openBook(guide)
                 }

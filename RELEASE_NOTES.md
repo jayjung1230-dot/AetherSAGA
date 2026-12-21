@@ -29,6 +29,7 @@
    - **한국어(`ko`) 최우선 기본** + 알파벳순 8개국어(**`Deutsch`, `English`, `Español`, `Français`, `Italiano`, `日本語`, `简体中文`, `繁體中文`**) 전면 지원 (중국어 본토 간체·대만 번체 용어 구분, 6인치 E-Ink 퀵바 줄바꿈·잘림 0건 검증).
    - 9개 언어별 네이티브 폰트 인포그래픽 도해가 수록된 공식 사용 설명서 EPUB 9종 번들링 (언어 변경 시 해당 언어 설명서 자동 연결).
    - `GB18030`(간체)·`Big5`(번체) TXT 인코딩, 다국어 시리즈 인식(`第N巻`/`第N卷`/`Tome`/`Band`/`Tomo`), 다국어 TTS 음성 레이블 및 언어별 오프라인 음성 필터 연동.
+   - 리더 내 9개국어 선택기 동기화, 리더→서재 복귀 시 언어 자동 반영, CJK 지역별 한자 자형(`textLocale`) 동적 연동, 통계/날짜 다국어 로케일 포맷 및 9종 공식 사용 설명서 EPUB XML 무결성 검증 완료.
 6. **USB-C 이어폰·DAC 젠더 TTS, 인라인 리모콘 & 구글 드라이브 동기화 전면 보강 (`TtsEngineController.kt`, `MediaButtonSessionHelper.kt`, `GoogleDriveSyncHelper.kt`, `AndroidManifest.xml`, `LibraryActivity.kt`)**:
    - E-Ink TTS 안전 게이트에 `AudioDeviceInfo.TYPE_USB_DEVICE`를 추가해 USB-C DAC 이어폰/젠더 100% 지원, 포그라운드 전용 `MediaSession` 인라인 리모콘(재생/일시정지·이전/다음 문장) 및 엄선된 오프라인 음성 선택기(`getCuratedVoices()`) 탑재.
    - Android 11+ `<queries>` 구글 드라이브 패키지 등록, 클라우드 vs 로컬 URI 자동 판별 배지, `[☁ 드라이브 수동 업로드]` 전면 배치, `"wt"`→`"w"`→기본 3단계 스트림 폴백, 마지막 저장 시각 표시 및 E-Ink용 명확한 완료 팝업 적용.

@@ -172,7 +172,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
     private fun buildPaint(t: TypographySpec, vp: Viewport, doc: DocumentStyle): TextPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = t.fontSizePt * vp.dpi / 72f
         typeface = typefaceFor(t.fontPath, doc.fontFamily, t.useDocumentDefaults)
-        textLocale = java.util.Locale.KOREAN
+        textLocale = com.aether.reader.data.L10n.toLocale(com.aether.reader.data.L10n.language)
         isSubpixelText = true
         letterSpacing = if (t.useDocumentDefaults) 0f else t.letterSpacingEm
         color = fgColor

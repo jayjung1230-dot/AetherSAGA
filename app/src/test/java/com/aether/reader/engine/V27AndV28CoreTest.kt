@@ -327,13 +327,19 @@ class V27AndV28CoreTest {
             assertFalse("$lang.json must not contain third-party trademark", txt.contains("Kindle", ignoreCase = true))
         }
 
-        // Verify all 9 illustrated User Guide EPUBs exist and are valid ZIP/EPUB files
+        // Verify all 9 illustrated User Guide EPUBs exist, are valid ZIPs, and have well-formed toc.ncx & content.opf XML
+        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance()
         for (opt in com.aether.reader.data.L10n.SUPPORTED_LANGUAGES) {
             val epub = java.io.File(assetsRoot!!, opt.guideAsset)
             assertTrue("Missing guide EPUB: ${epub.path}", epub.exists() && epub.length() > 50_000L)
-            val header = epub.inputStream().use { inp -> ByteArray(2).also { inp.read(it) } }
-            assertEquals('P'.code.toByte(), header[0])
-            assertEquals('K'.code.toByte(), header[1])
+            java.util.zip.ZipFile(epub).use { zf ->
+                val opfEntry = zf.getEntry("OEBPS/content.opf")
+                val ncxEntry = zf.getEntry("OEBPS/toc.ncx")
+                assertNotNull("Missing content.opf in ${opt.guideAsset}", opfEntry)
+                assertNotNull("Missing toc.ncx in ${opt.guideAsset}", ncxEntry)
+                zf.getInputStream(opfEntry).use { dbf.newDocumentBuilder().parse(it) }
+                zf.getInputStream(ncxEntry).use { dbf.newDocumentBuilder().parse(it) }
+            }
         }
 
         // Verify L10n.t() exact, newline, and prefix lookup

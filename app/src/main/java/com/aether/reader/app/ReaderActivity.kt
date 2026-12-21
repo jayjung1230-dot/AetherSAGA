@@ -5315,7 +5315,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             setTextColor(ReaderTheme.EINK_INK)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
-        val curLangDisplay = if (L10n.isKorean) "한국어 (Korean)" else "English (영어)"
+        val curLangDisplay = L10n.currentOption().displayLabel
         val langDesc = TextView(this).apply {
             text = L10n.t("현재 언어: $curLangDisplay", "Current: $curLangDisplay")
             setPtSize(7.5f)
@@ -5326,14 +5326,14 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
         val langBtn = pillButton(curLangDisplay, ReaderTheme.EINK_INK, ReaderTheme.EINK_CARD_BG, ReaderTheme.EINK_BORDER) {
             dlg.dismiss()
-            val languages = arrayOf("한국어 (Korean)", "English (영어)")
-            val langCodes = arrayOf("ko", "en")
-            val currentIdx = if (L10n.isKorean) 0 else 1
+            val opts = L10n.SUPPORTED_LANGUAGES
+            val languages = opts.map { it.displayLabel }.toTypedArray()
+            val currentIdx = opts.indexOfFirst { it.code == L10n.language }.coerceAtLeast(0)
             AlertDialog.Builder(this)
                 .setTitle(L10n.t("언어 선택 (Select Language)", "Select Language"))
                 .setSingleChoiceItems(languages, currentIdx) { d, which ->
                     d.dismiss()
-                    val selectedCode = langCodes[which]
+                    val selectedCode = opts[which].code
                     p.language = selectedCode
                     L10n.setLanguage(this@ReaderActivity, selectedCode, p)
                     recreate()
