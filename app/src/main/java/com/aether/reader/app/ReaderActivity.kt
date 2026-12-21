@@ -85,6 +85,17 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     private var ttsChapterLimitBtn: TextView? = null
     private var ttsVoiceSettingsBtn: TextView? = null
     private var ttsWakeLock: PowerManager.WakeLock? = null
+    private var noisyReceiverRegistered: Boolean = false
+    private val noisyAudioReceiver = object : android.content.BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                if (ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) {
+                    pauseTts()
+                    toast(L10n.t("이어폰/블루투스 연결이 해제되어 낭독을 일시정지했습니다", "Audio disconnected — TTS paused"))
+                }
+            }
+        }
+    }
     private val ttsSpeedButtons = mutableListOf<Pair<Float, TextView>>()
     private lateinit var orientationMgr: OrientationManager
     private lateinit var strategy: DisplayStrategy
@@ -305,6 +316,15 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         if (app.prefs.ttsVoiceName.isNotBlank()) {
             tts.setVoiceByName(app.prefs.ttsVoiceName)
         }
+        try {
+            val filter = android.content.IntentFilter(android.media.AudioManager.ACTION_AUDIO_BECOMING_NOISY)
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(noisyAudioReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                registerReceiver(noisyAudioReceiver, filter)
+            }
+            noisyReceiverRegistered = true
+        } catch (_: Throwable) {}
 
         engine.setListener(object : PagingListener {
             override fun onChapterLayoutFinished(chapter: Int, pageCount: Int) {
@@ -5605,6 +5625,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
     override fun onDestroy() {
         opened = false
+        if (noisyReceiverRegistered) {
+            try { unregisterReceiver(noisyAudioReceiver) } catch (_: Throwable) {}
+            noisyReceiverRegistered = false
+        }
         applyTtsKeepScreenOn(false)
         stopAutoPageTurn()
         handler.removeCallbacksAndMessages(null)

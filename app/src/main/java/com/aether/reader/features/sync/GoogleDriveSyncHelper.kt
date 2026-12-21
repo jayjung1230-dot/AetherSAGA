@@ -225,12 +225,25 @@ object GoogleDriveSyncHelper {
         }
     }
 
-    /** Reads JSON from a picked Google Drive / SAF URI and performs a lossless 3-way merge. */
+    private const val MAX_SYNC_JSON_BYTES = 15 * 1024 * 1024 // 15 MB OOM guard for accidental huge file selection
+
+    /** Reads JSON from a picked Google Drive / SAF URI (15MB cap) and performs a lossless 3-way merge. */
     suspend fun importAndMergeFromUri(app: App, uri: Uri): MergeSummary? = ioMutex.withLock {
         withContext(Dispatchers.IO) {
             try {
-                val raw = app.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                    ?: return@withContext null
+                val raw = app.contentResolver.openInputStream(uri)?.use { inp ->
+                    val bos = java.io.ByteArrayOutputStream()
+                    val buf = ByteArray(16 * 1024)
+                    var total = 0
+                    while (true) {
+                        val n = inp.read(buf)
+                        if (n <= 0) break
+                        total += n
+                        if (total > MAX_SYNC_JSON_BYTES) return@withContext null
+                        bos.write(buf, 0, n)
+                    }
+                    bos.toString("UTF-8")
+                } ?: return@withContext null
                 mergeSyncJson(raw, app.db, app.prefs)
             } catch (_: Throwable) {
                 null
@@ -299,6 +312,7 @@ object GoogleDriveSyncHelper {
             put("readingRuler", prefs.readingRuler)
             put("followSystemBrightness", prefs.followSystemBrightness)
             put("displayDevicePreset", prefs.displayDevicePreset)
+            put("readingTheme", prefs.readingTheme)
             put("dark", prefs.dark)
             put("pdfLayoutMode", prefs.pdfLayoutMode)
             put("pdfDirection", prefs.pdfDirection)
@@ -404,6 +418,12 @@ object GoogleDriveSyncHelper {
         restorePreferences: Boolean = false
     ): MergeSummary {
         val root = JSONObject(rawJson.trimStart('\uFEFF'))
+        val isAetherBackup = root.optString("appName").equals("AetherSAGA", ignoreCase = true) ||
+            root.optString("schema").startsWith("aether_saga", ignoreCase = true) ||
+            root.has("books") || root.has("highlights") || root.has("preferences")
+        if (!isAetherBackup) {
+            throw IllegalArgumentException("Not a valid Aether SAGA backup file")
+        }
         if (restorePreferences && root.has("preferences")) {
             val p = root.optJSONObject("preferences")
             if (p != null) {
@@ -417,6 +437,7 @@ object GoogleDriveSyncHelper {
                 prefs.readingRuler = p.optBoolean("readingRuler", prefs.readingRuler)
                 prefs.followSystemBrightness = p.optBoolean("followSystemBrightness", prefs.followSystemBrightness)
                 prefs.displayDevicePreset = p.optString("displayDevicePreset", prefs.displayDevicePreset)
+                if (p.has("readingTheme")) prefs.readingTheme = p.optString("readingTheme", prefs.readingTheme)
                 prefs.dark = p.optBoolean("dark", prefs.dark)
                 if (p.has("pdfLayoutMode")) prefs.pdfLayoutMode = p.optString("pdfLayoutMode", prefs.pdfLayoutMode)
                 if (p.has("pdfDirection")) prefs.pdfDirection = p.optString("pdfDirection", prefs.pdfDirection)
