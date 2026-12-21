@@ -41,7 +41,17 @@ object GoogleDriveSyncHelper {
     const val REQ_CREATE_DRIVE_FILE = 951
     const val REQ_OPEN_DRIVE_FILE = 952
     const val REQ_LINK_EXISTING_DRIVE_FILE = 953
+    const val REQ_MANUAL_DRIVE_UPLOAD = 954
     private const val GDRIVE_PACKAGE = "com.google.android.apps.docs"
+
+    fun formatLastSavedLabel(lastSavedAtMs: Long): String {
+        if (lastSavedAtMs <= 0L) return L10n.t("기록 없음", "Never")
+        return try {
+            java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault()).format(java.util.Date(lastSavedAtMs))
+        } catch (_: Throwable) {
+            L10n.t("저장됨", "Saved")
+        }
+    }
 
     /** Returns true only when [uriStr] actually points to Google Drive's cloud DocumentsProvider. */
     fun isGoogleDriveUri(uriStr: String): Boolean {
@@ -242,19 +252,18 @@ object GoogleDriveSyncHelper {
                 try {
                     val direct = Intent(baseIntent).apply {
                         setPackage(GDRIVE_PACKAGE)
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     activity.grantUriPermission(GDRIVE_PACKAGE, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    activity.startActivity(direct)
+                    activity.startActivityForResult(direct, REQ_MANUAL_DRIVE_UPLOAD)
                     app.prefs.gdriveLastSavedAt = System.currentTimeMillis()
                     return true
                 } catch (_: Throwable) {
                     // Fallback to system chooser if direct package intent is rejected by ROM/Drive version
                 }
             }
-            activity.startActivity(
-                Intent.createChooser(baseIntent, L10n.t("구글 드라이브로 수동 업로드", "Upload to Google Drive"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            activity.startActivityForResult(
+                Intent.createChooser(baseIntent, L10n.t("구글 드라이브로 수동 업로드", "Upload to Google Drive")),
+                REQ_MANUAL_DRIVE_UPLOAD
             )
             app.prefs.gdriveLastSavedAt = System.currentTimeMillis()
             true
