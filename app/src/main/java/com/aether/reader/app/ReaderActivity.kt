@@ -85,6 +85,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     private var ttsChapterLimitBtn: TextView? = null
     private var ttsVoiceSettingsBtn: TextView? = null
     private var ttsWakeLock: PowerManager.WakeLock? = null
+    private var mediaSessionHelper: com.aether.reader.features.tts.MediaButtonSessionHelper? = null
     private var noisyReceiverRegistered: Boolean = false
     private val noisyAudioReceiver = object : android.content.BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -325,6 +326,29 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
             noisyReceiverRegistered = true
         } catch (_: Throwable) {}
+        mediaSessionHelper = com.aether.reader.features.tts.MediaButtonSessionHelper(
+            context = this,
+            handler = handler,
+            onPlayPause = {
+                if (ttsControlPanel?.visibility == View.VISIBLE) {
+                    if (ttsPlaybackRequested || tts.speaking) pauseTts() else startOrResumeTts()
+                } else {
+                    openTtsControlPanel()
+                }
+            },
+            onPlay = {
+                if (ttsControlPanel?.visibility == View.VISIBLE) startOrResumeTts() else openTtsControlPanel()
+            },
+            onPause = {
+                if (ttsControlPanel?.visibility == View.VISIBLE) pauseTts()
+            },
+            onNext = {
+                if (ttsControlPanel?.visibility == View.VISIBLE) nextTtsSentence() else turn(true, spatialGesture = false)
+            },
+            onPrevious = {
+                if (ttsControlPanel?.visibility == View.VISIBLE) prevTtsSentence() else turn(false, spatialGesture = false)
+            }
+        )
 
         engine.setListener(object : PagingListener {
             override fun onChapterLayoutFinished(chapter: Int, pageCount: Int) {
@@ -4011,6 +4035,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val pct = if (total > 0) (cur * 100 / total) else 0
         ttsProgressTv?.text = "문장 $cur / $total ($pct%)"
         updateTtsVoiceDisplay()
+        mediaSessionHelper?.updatePlaybackState(isPlaying)
     }
 
     private fun buildTtsControlPanel() {
@@ -5109,14 +5134,33 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         resetIdle()
+        if (mediaSessionHelper?.handleDirectKeyEvent(event) == true) return true
+        // While TTS is reading aloud, let volume buttons control audio volume instead of turning pages
+        if ((ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.onKeyDown(keyCode, event)
+        }
         if (keyCode == KeyEvent.KEYCODE_BACK && overlayContainer.visibility == View.VISIBLE) {
             hideOverlay()
             return true
         }
         return keys.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
     }
-    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean = keys.onKeyLongPress(keyCode) || super.onKeyLongPress(keyCode, event)
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean = keys.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event)
+    override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
+        if ((ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.onKeyLongPress(keyCode, event)
+        }
+        return keys.onKeyLongPress(keyCode) || super.onKeyLongPress(keyCode, event)
+    }
+    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
+        if (mediaSessionHelper?.handleDirectKeyEvent(event) == true) return true
+        if ((ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) &&
+            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+            return super.onKeyUp(keyCode, event)
+        }
+        return keys.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event)
+    }
 
     override fun onResume() {
         super.onResume()
@@ -5629,6 +5673,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             try { unregisterReceiver(noisyAudioReceiver) } catch (_: Throwable) {}
             noisyReceiverRegistered = false
         }
+        mediaSessionHelper?.release()
+        mediaSessionHelper = null
         applyTtsKeepScreenOn(false)
         stopAutoPageTurn()
         handler.removeCallbacksAndMessages(null)
