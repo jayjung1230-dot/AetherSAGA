@@ -222,7 +222,16 @@ object ImageZoomDialog {
             setImageBitmap(activeBitmap)
         }
 
-        fun currentOrientedBitmap(): Bitmap = activeBitmap
+        fun currentOrientedBitmap(): Bitmap {
+            if (activeBitmap !== baseBitmap && !activeBitmap.isRecycled) {
+                return try {
+                    activeBitmap.copy(activeBitmap.config ?: Bitmap.Config.ARGB_8888, false) ?: activeBitmap
+                } catch (_: Throwable) {
+                    activeBitmap
+                }
+            }
+            return activeBitmap
+        }
 
         fun releaseRotatedCopy() {
             if (activeBitmap !== baseBitmap && !activeBitmap.isRecycled) {

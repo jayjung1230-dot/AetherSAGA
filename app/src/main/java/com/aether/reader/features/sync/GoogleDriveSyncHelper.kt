@@ -203,8 +203,15 @@ object GoogleDriveSyncHelper {
                 val uri = Uri.parse(uriStr)
                 val payload = buildSyncJson(app.db, app.prefs)
                 val bytes = payload.toByteArray(Charsets.UTF_8)
-                val out = app.contentResolver.openOutputStream(uri, "wt")
-                    ?: app.contentResolver.openOutputStream(uri)
+                val out = try {
+                    app.contentResolver.openOutputStream(uri, "wt")
+                } catch (_: Throwable) {
+                    null
+                } ?: try {
+                    app.contentResolver.openOutputStream(uri, "w")
+                } catch (_: Throwable) {
+                    null
+                } ?: app.contentResolver.openOutputStream(uri)
                     ?: return@withContext false
                 out.use {
                     it.write(bytes)
@@ -233,11 +240,12 @@ object GoogleDriveSyncHelper {
 
     /** Directly shares/uploads the reading info JSON to the Google Drive app (with chooser fallback). */
     suspend fun shareSyncJsonToGoogleDriveApp(activity: Activity, app: App): Boolean {
-        val payload = withContext(Dispatchers.IO) { buildSyncJson(app.db, app.prefs) }
         return try {
-            val dir = ShareFileProvider.shareDir(activity)
-            val file = File(dir, "AetherSAGA_ReadingSync.json")
-            file.writeText(payload, Charsets.UTF_8)
+            val file = withContext(Dispatchers.IO) {
+                val payload = buildSyncJson(app.db, app.prefs)
+                val dir = ShareFileProvider.shareDir(activity)
+                File(dir, "AetherSAGA_ReadingSync.json").also { it.writeText(payload, Charsets.UTF_8) }
+            }
             val uri = ShareFileProvider.uriForFile(activity, file)
             val baseIntent = Intent(Intent.ACTION_SEND).apply {
                 type = "*/*"
