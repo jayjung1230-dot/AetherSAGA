@@ -5132,12 +5132,14 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
     }
 
+    private fun isTtsVolumeMode(): Boolean =
+        ttsControlPanel?.visibility == View.VISIBLE || ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)
+
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         resetIdle()
         if (mediaSessionHelper?.handleDirectKeyEvent(event) == true) return true
-        // While TTS is reading aloud, let volume buttons control audio volume instead of turning pages
-        if ((ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) &&
-            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+        // While TTS panel is open or speaking, let volume buttons control audio volume instead of turning pages
+        if (isTtsVolumeMode() && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             return super.onKeyDown(keyCode, event)
         }
         if (keyCode == KeyEvent.KEYCODE_BACK && overlayContainer.visibility == View.VISIBLE) {
@@ -5147,16 +5149,14 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         return keys.onKeyDown(keyCode, event) || super.onKeyDown(keyCode, event)
     }
     override fun onKeyLongPress(keyCode: Int, event: KeyEvent): Boolean {
-        if ((ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) &&
-            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+        if (isTtsVolumeMode() && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             return super.onKeyLongPress(keyCode, event)
         }
         return keys.onKeyLongPress(keyCode) || super.onKeyLongPress(keyCode, event)
     }
     override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
         if (mediaSessionHelper?.handleDirectKeyEvent(event) == true) return true
-        if ((ttsPlaybackRequested || (::tts.isInitialized && tts.speaking)) &&
-            (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
+        if (isTtsVolumeMode() && (keyCode == KeyEvent.KEYCODE_VOLUME_UP || keyCode == KeyEvent.KEYCODE_VOLUME_DOWN)) {
             return super.onKeyUp(keyCode, event)
         }
         return keys.onKeyUp(keyCode, event) || super.onKeyUp(keyCode, event)
@@ -5164,6 +5164,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
     override fun onResume() {
         super.onResume()
+        mediaSessionHelper?.setActive(true)
         if (::orientationMgr.isInitialized) orientationMgr.start()
         if (::view.isInitialized) view.hideSystemBars()
         if (::app.isInitialized) {
@@ -5179,6 +5180,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
     override fun onPause() {
         super.onPause()
+        mediaSessionHelper?.setActive(false)
         if (::orientationMgr.isInitialized) orientationMgr.stop()
         handler.removeCallbacks(idleDim)
         stopAutoPageTurn()

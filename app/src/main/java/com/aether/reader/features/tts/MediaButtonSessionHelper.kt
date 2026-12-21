@@ -69,6 +69,16 @@ class MediaButtonSessionHelper(
         }
     }
 
+    fun setActive(active: Boolean) {
+        if (!active) {
+            handler.removeCallbacks(hookCommitRunnable)
+            hookTapCount = 0
+        }
+        try {
+            session?.isActive = active
+        } catch (_: Throwable) {}
+    }
+
     fun updatePlaybackState(isPlaying: Boolean) {
         val ms = session ?: return
         try {
@@ -84,7 +94,6 @@ class MediaButtonSessionHelper(
                 .setState(state, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
                 .build()
             ms.setPlaybackState(pb)
-            if (!ms.isActive) ms.isActive = true
         } catch (_: Throwable) {}
     }
 
