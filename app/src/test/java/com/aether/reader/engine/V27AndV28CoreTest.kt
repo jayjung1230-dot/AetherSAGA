@@ -300,4 +300,56 @@ class V27AndV28CoreTest {
         assertEquals(SpreadSlot(2, -1), ltrWide[2])
         assertEquals(SpreadSlot(3, 4), ltrWide[3])
     }
+
+    @Test
+    fun testNineLanguageI18nOrderAndAssets() {
+        val codes = com.aether.reader.data.L10n.SUPPORTED_LANGUAGES.map { it.code }
+        assertEquals(
+            listOf("ko", "de", "en", "es", "fr", "it", "ja", "zh-CN", "zh-TW"),
+            codes
+        )
+
+        val assetsRoot = listOf(
+            java.io.File("src/main/assets"),
+            java.io.File("app/src/main/assets")
+        ).firstOrNull { it.isDirectory }
+        assertNotNull("assets directory should exist", assetsRoot)
+
+        // Verify all 7 JSON i18n packs exist and contain core keys
+        val jsonLangs = listOf("de", "es", "fr", "it", "ja", "zh-CN", "zh-TW")
+        for (lang in jsonLangs) {
+            val f = java.io.File(assetsRoot!!, "i18n/$lang.json")
+            assertTrue("Missing i18n pack: ${f.path}", f.exists() && f.length() > 10_000L)
+            val txt = f.readText(Charsets.UTF_8)
+            assertTrue("$lang.json missing Settings", txt.contains("\"Settings\""))
+            assertTrue("$lang.json missing ☰ Contents", txt.contains("\"☰ Contents\""))
+            assertTrue("$lang.json missing Aa Font", txt.contains("\"Aa Font\""))
+            assertFalse("$lang.json must not contain third-party trademark", txt.contains("Kindle", ignoreCase = true))
+        }
+
+        // Verify all 9 illustrated User Guide EPUBs exist and are valid ZIP/EPUB files
+        for (opt in com.aether.reader.data.L10n.SUPPORTED_LANGUAGES) {
+            val epub = java.io.File(assetsRoot!!, opt.guideAsset)
+            assertTrue("Missing guide EPUB: ${epub.path}", epub.exists() && epub.length() > 50_000L)
+            val header = epub.inputStream().use { inp -> ByteArray(2).also { inp.read(it) } }
+            assertEquals('P'.code.toByte(), header[0])
+            assertEquals('K'.code.toByte(), header[1])
+        }
+
+        // Verify L10n.t() exact, newline, and prefix lookup
+        com.aether.reader.data.L10n.setDictionaryForTest(
+            "de",
+            mapOf(
+                "Settings" to "Einstellungen",
+                "Author" to "Autor",
+                "None\\n(NONE)" to "Keine\\n(NONE)"
+            )
+        )
+        assertEquals("Einstellungen", com.aether.reader.data.L10n.t("설정", "Settings"))
+        assertEquals("Autor: Kafka", com.aether.reader.data.L10n.t("저자: Kafka", "Author: Kafka"))
+        assertEquals("Keine\n(NONE)", com.aether.reader.data.L10n.t("없음\n(NONE)", "None\n(NONE)"))
+        // Reset to Korean default
+        com.aether.reader.data.L10n.setDictionaryForTest("ko", emptyMap())
+        assertEquals("설정", com.aether.reader.data.L10n.t("설정", "Settings"))
+    }
 }

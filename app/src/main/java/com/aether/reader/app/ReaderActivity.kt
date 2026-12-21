@@ -2244,7 +2244,9 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             "UTF-8" to "UTF-8 (표준 유니코드)",
             "x-windows-949" to "한국어 완성형 확장 (CP949 / EUC-KR)",
             "EUC-KR" to "한국어 EUC-KR",
-            "Shift_JIS" to "일본어 (Shift-JIS)"
+            "Shift_JIS" to "일본어 (Shift-JIS)",
+            "GB18030" to "중국어 간체 (GB18030)",
+            "Big5" to "중국어 번체 (Big5)"
         )
         listDialog("TXT 문서 인코딩 선택", options.map { it.second }) { idx ->
             app.prefs.txtEncoding = options[idx].first
@@ -4438,9 +4440,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
         }
 
-        // 3. Curated Korean Offline Voices (compact 4-6 speakers, no -local/-network duplicates)
-        val koVoices = tts.getCuratedVoices("ko", 8)
-        for ((vIdx, v) in koVoices.withIndex()) {
+        // 3. Curated Offline Voices matching active app language (compact 4-8 speakers)
+        val activeLang = L10n.language.substringBefore("-")
+        val primaryVoices = tts.getCuratedVoices(activeLang, 8)
+        for ((vIdx, v) in primaryVoices.withIndex()) {
             val isCur = (v.name == p.ttsVoiceName)
             val friendly = tts.formatFriendlyVoiceLabel(v, vIdx)
             items.add((if (isCur) "✓ " else "  ") + "🔊 $friendly")
@@ -4456,11 +4459,13 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 toast(L10n.t("음성 변경: $friendly", "Voice set: $friendly"))
             }
         }
-        val enVoices = tts.getCuratedVoices("en", 8)
-        if (enVoices.isNotEmpty()) {
-            items.add("  " + L10n.t("🌐 [영어 원서용] 영어 주요 음성 보기 (${enVoices.size}개)", "🌐 [English Books] English Voices (${enVoices.size})"))
-            actions.add {
-                showEnglishVoicesPickerDialog(enVoices) { showEinkTtsVoiceDialog() }
+        if (activeLang != "en") {
+            val enVoices = tts.getCuratedVoices("en", 8)
+            if (enVoices.isNotEmpty()) {
+                items.add("  " + L10n.t("🌐 [영어 원서용] 영어 주요 음성 보기 (${enVoices.size}개)", "🌐 [English Books] English Voices (${enVoices.size})"))
+                actions.add {
+                    showEnglishVoicesPickerDialog(enVoices) { showEinkTtsVoiceDialog() }
+                }
             }
         } else {
             val isCur = p.ttsVoiceName.isBlank()
@@ -4630,9 +4635,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
         }
 
-        // 6. Curated Korean Offline Voices (compact list) + Separate English Submenu
-        val koVoices = tts.getCuratedVoices("ko", 8)
-        for ((vIdx, v) in koVoices.withIndex()) {
+        // 6. Curated Offline Voices matching active app language + Separate English Submenu
+        val activeLang = L10n.language.substringBefore("-")
+        val primaryVoices = tts.getCuratedVoices(activeLang, 8)
+        for ((vIdx, v) in primaryVoices.withIndex()) {
             val isCur = (v.name == p.ttsVoiceName)
             val friendly = tts.formatFriendlyVoiceLabel(v, vIdx)
             items.add((if (isCur) "✓ " else "  ") + "🔊 $friendly")
@@ -4648,11 +4654,13 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 toast(L10n.t("음성 변경: $friendly", "Voice set: $friendly"))
             }
         }
-        val enVoices = tts.getCuratedVoices("en", 8)
-        if (enVoices.isNotEmpty()) {
-            items.add("  " + L10n.t("🌐 [영어 원서용] 영어 주요 음성 보기 (${enVoices.size}개)", "🌐 [English Books] English Voices (${enVoices.size})"))
-            actions.add {
-                showEnglishVoicesPickerDialog(enVoices) { showLcdTtsVoiceStudioDialog() }
+        if (activeLang != "en") {
+            val enVoices = tts.getCuratedVoices("en", 8)
+            if (enVoices.isNotEmpty()) {
+                items.add("  " + L10n.t("🌐 [영어 원서용] 영어 주요 음성 보기 (${enVoices.size}개)", "🌐 [English Books] English Voices (${enVoices.size})"))
+                actions.add {
+                    showEnglishVoicesPickerDialog(enVoices) { showLcdTtsVoiceStudioDialog() }
+                }
             }
         }
 

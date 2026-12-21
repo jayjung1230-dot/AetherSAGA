@@ -58,20 +58,31 @@ class Prefs(ctx: Context) {
         override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { sp.edit().putBoolean(key, value).apply() }
     }
 
-    // Language: "AUTO" (initial, follows system), "ko" (Korean), "en" (English)
+    // Language: "AUTO" (defaults to Korean first, or matches supported system locale), or one of L10n.SUPPORTED_CODES
     var language by str("appLanguage", "AUTO")
 
     fun getEffectiveLanguage(context: Context): String {
         val saved = language
-        if (saved == "ko" || saved == "en") return saved
+        if (saved in L10n.SUPPORTED_CODES) return saved
         val sysLocale = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
             android.content.res.Resources.getSystem().configuration.locales[0]
         } else {
             @Suppress("DEPRECATION")
             android.content.res.Resources.getSystem().configuration.locale
         }
-        val isKorean = sysLocale.language.lowercase().startsWith("ko")
-        val initialLang = if (isKorean) "ko" else "en"
+        val lang = sysLocale.language.lowercase(java.util.Locale.ROOT)
+        val country = sysLocale.country.uppercase(java.util.Locale.ROOT)
+        val initialLang = when {
+            lang == "ko" -> "ko"
+            lang == "de" -> "de"
+            lang == "en" -> "en"
+            lang == "es" -> "es"
+            lang == "fr" -> "fr"
+            lang == "it" -> "it"
+            lang == "ja" -> "ja"
+            lang == "zh" -> if (country in setOf("TW", "HK", "MO")) "zh-TW" else "zh-CN"
+            else -> "ko" // Korean top-priority default
+        }
         language = initialLang
         return initialLang
     }

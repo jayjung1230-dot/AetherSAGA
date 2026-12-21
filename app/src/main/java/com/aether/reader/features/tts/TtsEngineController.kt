@@ -121,13 +121,19 @@ class TtsEngineController(
     fun formatFriendlyVoiceLabel(v: Voice, index: Int): String {
         val parts = v.name.removeSuffix("-local").removeSuffix("-network").split("-")
         val code = parts.lastOrNull()?.takeIf { it.isNotBlank() } ?: v.name
-        val netTag = if (v.isNetworkConnectionRequired) " · 온라인" else ""
-        return if (v.locale.language.equals("ko", ignoreCase = true)) {
-            "한국어 음성 ${index + 1} ($code$netTag)"
-        } else {
-            val country = v.locale.country.uppercase(Locale.ROOT).ifBlank { "EN" }
-            "영어 음성 ${index + 1} ($country · $code$netTag)"
+        val netTag = if (v.isNetworkConnectionRequired) " · Online" else ""
+        val langName = when (v.locale.language.lowercase(Locale.ROOT)) {
+            "ko" -> "한국어"
+            "ja" -> "日本語"
+            "zh" -> if (v.locale.country.uppercase(Locale.ROOT) in setOf("TW", "HK", "MO")) "繁體中文" else "简体中文"
+            "de" -> "Deutsch"
+            "es" -> "Español"
+            "fr" -> "Français"
+            "it" -> "Italiano"
+            "en" -> v.locale.country.uppercase(Locale.ROOT).ifBlank { "EN" }
+            else -> v.locale.displayLanguage.ifBlank { v.locale.language.uppercase(Locale.ROOT) }
         }
+        return "$langName #${index + 1} ($code$netTag)"
     }
 
     fun speakSample(text: String, voiceName: String? = null, pitch: Float? = null) {

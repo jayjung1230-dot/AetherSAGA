@@ -459,7 +459,9 @@ class LibraryActivity : Activity() {
             }
             val guideBtn = pillButton(L10n.t("📖 공식 사용 설명서 열기", "📖 Open Official User Guide"), inkCol, cardBgCol, borderCol) {
                 scope.launch {
-                    val guide = seedDefaultGuideBookIfNeeded() ?: allBooks.firstOrNull { it.path.contains("AetherSAGA_User_Guide") }
+                    val guide = seedDefaultGuideBookIfNeeded()
+                        ?: allBooks.firstOrNull { it.path.endsWith(L10n.currentGuideFileName()) }
+                        ?: allBooks.firstOrNull { it.path.contains("AetherSAGA_User_Guide") }
                     if (guide != null) {
                         openBook(guide)
                     }
@@ -907,9 +909,18 @@ class LibraryActivity : Activity() {
     private suspend fun seedDefaultGuideBookIfNeeded(): BookEntity? = withContext(Dispatchers.IO) {
         try {
             val booksDir = File(filesDir, "books").apply { mkdirs() }
-            val guideFile = File(booksDir, "AetherSAGA_User_Guide.epub")
+            val desiredAsset = L10n.currentGuideAssetPath()
+            val desiredFileName = L10n.currentGuideFileName()
+            val assetPath = try {
+                assets.open(desiredAsset).close()
+                desiredAsset
+            } catch (_: Throwable) {
+                "books/AetherSAGA_User_Guide.epub"
+            }
+            val fileName = if (assetPath == desiredAsset) desiredFileName else "AetherSAGA_User_Guide.epub"
+            val guideFile = File(booksDir, fileName)
             val bundledSize = try {
-                assets.open("books/AetherSAGA_User_Guide.epub").use { inp ->
+                assets.open(assetPath).use { inp ->
                     var total = 0L
                     val buf = ByteArray(8192)
                     while (true) {
@@ -923,7 +934,7 @@ class LibraryActivity : Activity() {
             val needsOverwrite = !guideFile.exists() || guideFile.length() == 0L ||
                 !app.prefs.isDefaultGuideInstalled || (bundledSize > 0L && guideFile.length() != bundledSize)
             if (needsOverwrite) {
-                assets.open("books/AetherSAGA_User_Guide.epub").use { input ->
+                assets.open(assetPath).use { input ->
                     guideFile.outputStream().use { output ->
                         input.copyTo(output)
                     }
@@ -950,8 +961,8 @@ class LibraryActivity : Activity() {
                     app.prefs.isDefaultGuideInstalled = true
                     return@withContext existing
                 }
-                var title = "Aether SAGA 사용 설명서"
-                var author = "Aether SAGA 개발팀"
+                var title = L10n.t("Aether SAGA 사용 설명서", "Aether SAGA User Guide")
+                var author = L10n.t("Aether SAGA 개발팀", "Aether SAGA Team")
                 var coverPath: String? = null
                 try {
                     Containers.open(path, this@LibraryActivity, hintFormat = com.aether.reader.engine.BookFormat.EPUB).use { c ->
@@ -1868,7 +1879,8 @@ class LibraryActivity : Activity() {
             setTextColor(inkCol)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         }
-        val curLangDisplay = if (L10n.isKorean) "한국어 (Korean)" else "English (영어)"
+        val curLangOpt = L10n.currentOption()
+        val curLangDisplay = curLangOpt.displayLabel
         val langDesc = TextView(this).apply {
             text = L10n.t("현재 언어: $curLangDisplay", "Current: $curLangDisplay")
             setPtSize(7.5f)
@@ -1879,14 +1891,14 @@ class LibraryActivity : Activity() {
 
         val langBtn = pillButton(curLangDisplay, inkCol, btnBg, btnBorder) {
             dlg.dismiss()
-            val languages = arrayOf("한국어 (Korean)", "English (영어)")
-            val langCodes = arrayOf("ko", "en")
-            val currentIdx = if (L10n.isKorean) 0 else 1
+            val opts = L10n.SUPPORTED_LANGUAGES
+            val languages = opts.map { it.displayLabel }.toTypedArray()
+            val currentIdx = opts.indexOfFirst { it.code == L10n.language }.coerceAtLeast(0)
             AlertDialog.Builder(this)
                 .setTitle(L10n.t("언어 선택 (Select Language)", "Select Language"))
                 .setSingleChoiceItems(languages, currentIdx) { d, which ->
                     d.dismiss()
-                    val selectedCode = langCodes[which]
+                    val selectedCode = opts[which].code
                     p.language = selectedCode
                     L10n.setLanguage(this@LibraryActivity, selectedCode, p)
                     recreate()

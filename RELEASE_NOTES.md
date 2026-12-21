@@ -25,10 +25,14 @@
 4. **하이라이트 보관함 실시간 검색 & EPUB 계층형 목차 (`LibraryActivity.kt`, `EpubContainer.kt`)**:
    - 서재 하이라이트 보관함 상단에 실시간 키워드 검색창 추가 (마지막 표시 카드의 E-Ink `DottedDividerView` 깔끔 숨김 처리 포함).
    - 중첩 NCX `<navPoint>` 깊이(`navDepth`)를 추적해 하위 목차에 `"  └ "` 계층 들여쓰기 적용.
-5. **USB-C 이어폰·DAC 젠더 TTS 지원 & 구글 드라이브 동기화 전면 보강 (`TtsEngineController.kt`, `GoogleDriveSyncHelper.kt`, `AndroidManifest.xml`, `LibraryActivity.kt`)**:
-   - E-Ink TTS 안전 게이트에 `AudioDeviceInfo.TYPE_USB_DEVICE`를 추가해 마이크 없는 USB-C 이어폰과 USB-C to 3.5mm DAC 젠더까지 100% 지원.
+5. **9개국어 글로벌 UI · 네이티브 전문 용어 · 9개국어 도해 공식 사용 설명서 (`L10n.kt`, `Prefs.kt`, `assets/i18n/*.json`, `assets/books/AetherSAGA_User_Guide_*.epub`)**:
+   - **한국어(`ko`) 최우선 기본** + 알파벳순 8개국어(**`Deutsch`, `English`, `Español`, `Français`, `Italiano`, `日本語`, `简体中文`, `繁體中文`**) 전면 지원 (중국어 본토 간체·대만 번체 용어 구분, 6인치 E-Ink 퀵바 줄바꿈·잘림 0건 검증).
+   - 9개 언어별 네이티브 폰트 인포그래픽 도해가 수록된 공식 사용 설명서 EPUB 9종 번들링 (언어 변경 시 해당 언어 설명서 자동 연결).
+   - `GB18030`(간체)·`Big5`(번체) TXT 인코딩, 다국어 시리즈 인식(`第N巻`/`第N卷`/`Tome`/`Band`/`Tomo`), 다국어 TTS 음성 레이블 및 언어별 오프라인 음성 필터 연동.
+6. **USB-C 이어폰·DAC 젠더 TTS, 인라인 리모콘 & 구글 드라이브 동기화 전면 보강 (`TtsEngineController.kt`, `MediaButtonSessionHelper.kt`, `GoogleDriveSyncHelper.kt`, `AndroidManifest.xml`, `LibraryActivity.kt`)**:
+   - E-Ink TTS 안전 게이트에 `AudioDeviceInfo.TYPE_USB_DEVICE`를 추가해 USB-C DAC 이어폰/젠더 100% 지원, 포그라운드 전용 `MediaSession` 인라인 리모콘(재생/일시정지·이전/다음 문장) 및 엄선된 오프라인 음성 선택기(`getCuratedVoices()`) 탑재.
    - Android 11+ `<queries>` 구글 드라이브 패키지 등록, 클라우드 vs 로컬 URI 자동 판별 배지, `[☁ 드라이브 수동 업로드]` 전면 배치, `"wt"`→`"w"`→기본 3단계 스트림 폴백, 마지막 저장 시각 표시 및 E-Ink용 명확한 완료 팝업 적용.
-6. **전 영역 안정성·OOM·로직 20건+ 일괄 디버깅 및 단위 테스트 (`V27AndV28CoreTest.kt`)**:
+7. **전 영역 안정성·OOM·로직 20건+ 일괄 디버깅 및 단위 테스트 (`V27AndV28CoreTest.kt`)**:
    - PDF UI 검색 차단 해제, OPDS 다운로드 네트워크 예외 크래시 방지, TTS 페이지 경계 시작/이전·다음 문장 이동 상태 일관성 수정, LCD/OLED `TOGGLE_DARK` 테마 연동, 독서 룰러 연속 세로 드래그 복구.
    - EPUB 20MB 바이트 제한 이미지 캐시·`chapterText()` 텍스트 전용 경로·검색 오프셋 1:1 일치·`ZipFile` 누수 차단, PDF 텍스트 추출 중복 실행(동시 144MB 할당) 차단 및 첫 줄 하이라이트 2D 앵커 수정, HTML `DropCaps` 누적 증폭 차단, TXT/MOBI UTF-8 멀티바이트 경계 보호, `CoverCache` 세로형 웹툰 OOM 방지, `naturalCompare` 20자리+ `TimSort` 안전화.
    - 루나X(E-Ink, Android 11) 실기기 설치·AOT 컴파일·스모크 테스트(크래시 0건) 및 GitHub Actions CI 연속 통과.
