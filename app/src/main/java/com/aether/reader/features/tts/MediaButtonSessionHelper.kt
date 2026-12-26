@@ -109,10 +109,10 @@ class MediaButtonSessionHelper(
             code == KeyEvent.KEYCODE_MEDIA_PREVIOUS
         if (!isMediaKey) return false
 
-        // Trigger on ACTION_UP (or first ACTION_DOWN deduped by downTime) to avoid double-firing
+        // Trigger on ACTION_UP (deduped by non-zero downTime; some BT AVRCP stacks emit downTime == 0L)
         if (ev.action != KeyEvent.ACTION_UP) return true
-        if (ev.downTime == lastHandledDownTime) return true
-        lastHandledDownTime = ev.downTime
+        if (ev.downTime > 0L && ev.downTime == lastHandledDownTime) return true
+        if (ev.downTime > 0L) lastHandledDownTime = ev.downTime
 
         when (code) {
             KeyEvent.KEYCODE_HEADSETHOOK,

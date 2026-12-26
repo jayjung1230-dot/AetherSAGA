@@ -330,15 +330,25 @@ class PdfContainer(
         return RectF(sx0, sy0, sx1.coerceAtLeast(sx0 + 1f), sy1.coerceAtLeast(sy0 + 1f))
     }
 
+    @Volatile private var closed = false
+
     @Synchronized
     override fun renderPageBitmap(index: Int, targetBmp: Bitmap, bgColor: Int): Boolean {
+        if (closed) {
+            targetBmp.eraseColor(bgColor)
+            return false
+        }
         warmTextCacheAsync()
         val slice = slices.getOrNull(index)
-        if (slice == null || slice.rawPage !in 0 until renderer.pageCount) {
+        if (slice == null) {
             targetBmp.eraseColor(bgColor)
             return false
         }
         return try {
+            if (slice.rawPage !in 0 until renderer.pageCount) {
+                targetBmp.eraseColor(bgColor)
+                return false
+            }
             val isDarkBg = (bgColor == Color.BLACK || bgColor == 0xFF121212.toInt() || bgColor == 0xFF141416.toInt())
             val contrastBoost = contrastBoostProvider()
             val filterPaint = if (contrastBoost || isDarkBg) {
@@ -458,10 +468,11 @@ class PdfContainer(
 
     @Synchronized
     override fun getPageBounds(index: Int, targetW: Int, targetH: Int): RectF? {
+        if (closed) return null
         val slice = slices.getOrNull(index) ?: return null
         if (slice.secondRawPage >= 0) return RectF(0f, 0f, targetW.toFloat(), targetH.toFloat())
-        if (slice.rawPage !in 0 until renderer.pageCount) return null
         return try {
+            if (slice.rawPage !in 0 until renderer.pageCount) return null
             renderer.openPage(slice.rawPage).use { page ->
                 val vw = targetW.toFloat()
                 val vh = targetH.toFloat()
@@ -508,6 +519,7 @@ class PdfContainer(
 
     @Synchronized
     override fun close() {
+        closed = true
         try { inkBoundsCache.evictAll() } catch (_: Throwable) {}
         try { renderer.close() } catch (_: Exception) {}
         try { pfd.close() } catch (_: Exception) {}

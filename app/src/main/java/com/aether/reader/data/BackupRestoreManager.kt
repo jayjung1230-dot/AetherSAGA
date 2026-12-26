@@ -39,6 +39,7 @@ class BackupRestoreManager(
 
     suspend fun restoreBackup(jsonFile: File): Boolean = withContext(Dispatchers.IO) {
         try {
+            if (!jsonFile.exists() || jsonFile.length() > 15L * 1024L * 1024L) return@withContext false
             val raw = jsonFile.readText(Charsets.UTF_8)
             GoogleDriveSyncHelper.mergeSyncJson(raw, db, prefs, restorePreferences = true)
             true

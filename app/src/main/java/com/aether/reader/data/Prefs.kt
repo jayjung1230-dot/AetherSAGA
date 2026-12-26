@@ -80,7 +80,7 @@ class Prefs(ctx: Context) {
             lang == "fr" -> "fr"
             lang == "it" -> "it"
             lang == "ja" -> "ja"
-            lang == "zh" -> if (country in setOf("TW", "HK", "MO")) "zh-TW" else "zh-CN"
+            lang == "zh" -> if (country in setOf("TW", "HK", "MO") || sysLocale.script.equals("Hant", ignoreCase = true)) "zh-TW" else "zh-CN"
             else -> "ko" // Korean top-priority default
         }
         language = initialLang

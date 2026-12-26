@@ -328,7 +328,12 @@ class V27AndV28CoreTest {
         }
 
         // Verify all 9 illustrated User Guide EPUBs exist, are valid ZIPs, and have well-formed toc.ncx & content.opf XML
-        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance()
+        val dbf = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            runCatching { setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-general-entities", false) }
+            runCatching { setFeature("http://xml.org/sax/features/external-parameter-entities", false) }
+        }
+        val emptyResolver = org.xml.sax.EntityResolver { _, _ -> org.xml.sax.InputSource(java.io.StringReader("")) }
         for (opt in com.aether.reader.data.L10n.SUPPORTED_LANGUAGES) {
             val epub = java.io.File(assetsRoot!!, opt.guideAsset)
             assertTrue("Missing guide EPUB: ${epub.path}", epub.exists() && epub.length() > 50_000L)
@@ -337,8 +342,10 @@ class V27AndV28CoreTest {
                 val ncxEntry = zf.getEntry("OEBPS/toc.ncx")
                 assertNotNull("Missing content.opf in ${opt.guideAsset}", opfEntry)
                 assertNotNull("Missing toc.ncx in ${opt.guideAsset}", ncxEntry)
-                zf.getInputStream(opfEntry).use { dbf.newDocumentBuilder().parse(it) }
-                zf.getInputStream(ncxEntry).use { dbf.newDocumentBuilder().parse(it) }
+                val db1 = dbf.newDocumentBuilder().apply { setEntityResolver(emptyResolver) }
+                zf.getInputStream(opfEntry).use { db1.parse(it) }
+                val db2 = dbf.newDocumentBuilder().apply { setEntityResolver(emptyResolver) }
+                zf.getInputStream(ncxEntry).use { db2.parse(it) }
             }
         }
 

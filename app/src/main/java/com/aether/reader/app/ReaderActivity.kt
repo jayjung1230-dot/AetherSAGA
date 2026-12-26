@@ -137,6 +137,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     private var opened = false
     private var relayoutJob: Job? = null
     private var pendingRelayoutLoc: BookLocation? = null
+    private var pendingRelayoutRawPage: Int = -1
     private var pagesSincePurge = 0
     private var edgeBase = 0f
     private val navHistory = NavigationHistoryManager()
@@ -894,14 +895,20 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     private fun relayoutNow(reopenContainer: Boolean = false) {
         if (!opened || view.width <= 0 || view.height <= 0) return
         val targetLoc = pendingRelayoutLoc ?: engine.currentLocation()
-        pendingRelayoutLoc = targetLoc
+        if (pendingRelayoutLoc == null) {
+            pendingRelayoutLoc = targetLoc
+            pendingRelayoutRawPage = if (reopenContainer && engine.isImageBased) {
+                (engine as? PagingEngineImpl)?.rawPageForChapter(targetLoc.chapterIndex) ?: targetLoc.chapterIndex
+            } else -1
+        }
+        val preservedRawPage = pendingRelayoutRawPage
         relayoutJob?.cancel()
         relayoutJob = scope.launch {
             configureEngine()
             val w = view.width.coerceAtLeast(100)
             val vp = viewport()
             val oldChapterCount = engine.chapters.size
-            val oldRawPage = if (reopenContainer && engine.isImageBased) {
+            val oldRawPage = if (preservedRawPage >= 0) preservedRawPage else if (reopenContainer && engine.isImageBased) {
                 (engine as? PagingEngineImpl)?.rawPageForChapter(targetLoc.chapterIndex) ?: targetLoc.chapterIndex
             } else -1
             if (reopenContainer) {
@@ -912,13 +919,13 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             } else {
                 engine.relayout(typography(w), vp)
             }
-            val effectiveLoc = if (reopenContainer && engine.isImageBased && oldChapterCount > 0 && engine.chapters.size != oldChapterCount) {
+            val effectiveLoc = if (reopenContainer && engine.isImageBased && (oldRawPage >= 0 || (oldChapterCount > 0 && engine.chapters.size != oldChapterCount))) {
                 val exactCh = if (oldRawPage >= 0) {
                     (engine as? PagingEngineImpl)?.chapterForRawPage(oldRawPage)
                 } else null
                 val mappedCh = exactCh ?: run {
                     val newTotal = engine.chapters.size.coerceAtLeast(1)
-                    val ratio = (targetLoc.chapterIndex.toFloat() / oldChapterCount.toFloat()).coerceIn(0f, 1f)
+                    val ratio = (targetLoc.chapterIndex.toFloat() / oldChapterCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
                     (ratio * newTotal).toInt().coerceIn(0, newTotal - 1)
                 }
                 BookLocation(mappedCh, 0L, targetLoc.progress)
@@ -927,6 +934,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             }
             val res = engine.goTo(effectiveLoc)
             pendingRelayoutLoc = null
+            pendingRelayoutRawPage = -1
             showResult(res, 0)
             view.invalidate()
         }
@@ -4377,11 +4385,16 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     }
 
     private fun showTtsVoiceSettingsDialog() {
-        val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
-        if (isLcd) {
-            showLcdTtsVoiceStudioDialog()
-        } else {
-            showEinkTtsVoiceDialog()
+        tts.ensureInitialized {
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
+                if (isLcd) {
+                    showLcdTtsVoiceStudioDialog()
+                } else {
+                    showEinkTtsVoiceDialog()
+                }
+            }
         }
     }
 

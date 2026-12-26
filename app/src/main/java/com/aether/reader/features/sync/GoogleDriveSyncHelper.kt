@@ -467,6 +467,7 @@ object GoogleDriveSyncHelper {
         val localBooks = db.books().all()
         val byPath = localBooks.associateBy { it.path }
         val byTitle = localBooks.associateBy { it.title.trim().lowercase() }
+        val remoteToLocalPath = HashMap<String, String>()
         val booksArr = root.optJSONArray("books")
         if (booksArr != null) {
             for (i in 0 until booksArr.length()) {
@@ -474,6 +475,7 @@ object GoogleDriveSyncHelper {
                 val rPath = o.optString("path", "")
                 val rTitle = o.optString("title", "").trim().lowercase()
                 val local = byPath[rPath] ?: (if (rTitle.isNotEmpty()) byTitle[rTitle] else null) ?: continue
+                if (rPath.isNotEmpty()) remoteToLocalPath[rPath] = local.path
                 val rLastRead = o.optLong("lastRead", 0L)
                 val rProgress = o.optDouble("progress", 0.0).toFloat()
                 val shouldUpdate = rLastRead > local.lastRead || (local.lastRead == 0L && rProgress > local.progress)
@@ -552,7 +554,8 @@ object GoogleDriveSyncHelper {
             }
         }
 
-        // 4. Max-Merge Daily Reading Stats
+        // 4. Max-Merge Daily Reading Stats (also sync today's Prefs counters so next page turn won't clobber)
+        val todayStr = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val statsArr = root.optJSONArray("dailyStats")
         if (statsArr != null) {
             for (i in 0 until statsArr.length()) {
@@ -568,10 +571,26 @@ object GoogleDriveSyncHelper {
                     db.stats().upsert(DailyReadingStatsEntity(date, newMin, newPages))
                     statsDaysMerged++
                 }
+                if (date == todayStr) {
+                    if (prefs.statsDate != todayStr) {
+                        prefs.statsDate = todayStr
+                        prefs.todayMinutes = newMin
+                        prefs.todayPages = newPages
+                        prefs.todayMillis = newMin * 60_000L
+                    } else {
+                        if (newMin > prefs.todayMinutes) {
+                            prefs.todayMinutes = newMin
+                            prefs.todayMillis = maxOf(prefs.todayMillis, newMin * 60_000L)
+                        }
+                        if (newPages > prefs.todayPages) {
+                            prefs.todayPages = newPages
+                        }
+                    }
+                }
             }
         }
 
-        // 5. Merge Reading Goals, Shelves & Book Tags if present
+        // 5. Merge Reading Goals, Shelves & Book Tags if present (remap remote paths to local paths)
         root.optJSONObject("goals")?.let { g ->
             if (g.has("dailyGoalMinutes")) prefs.dailyGoalMinutes = g.optInt("dailyGoalMinutes", prefs.dailyGoalMinutes).coerceIn(0, 1440)
             if (g.has("yearlyGoalBooks")) prefs.yearlyGoalBooks = g.optInt("yearlyGoalBooks", prefs.yearlyGoalBooks).coerceIn(0, 999)
@@ -585,25 +604,27 @@ object GoogleDriveSyncHelper {
         root.optJSONObject("bookShelfMap")?.let { obj ->
             val keys = obj.keys()
             while (keys.hasNext()) {
-                val path = keys.next()
-                val shelf = obj.optString(path).trim()
-                if (shelf.isNotEmpty() && prefs.getBookShelf(path).isBlank()) {
+                val rawPath = keys.next()
+                val mappedPath = remoteToLocalPath[rawPath] ?: byPath[rawPath]?.path ?: rawPath
+                val shelf = obj.optString(rawPath).trim()
+                if (shelf.isNotEmpty() && prefs.getBookShelf(mappedPath).isBlank()) {
                     prefs.addShelf(shelf)
-                    prefs.setBookShelf(path, shelf)
+                    prefs.setBookShelf(mappedPath, shelf)
                 }
             }
         }
         root.optJSONObject("bookTagsMap")?.let { obj ->
             val keys = obj.keys()
             while (keys.hasNext()) {
-                val path = keys.next()
-                val arr = obj.optJSONArray(path) ?: continue
+                val rawPath = keys.next()
+                val mappedPath = remoteToLocalPath[rawPath] ?: byPath[rawPath]?.path ?: rawPath
+                val arr = obj.optJSONArray(rawPath) ?: continue
                 val tags = mutableListOf<String>()
                 for (i in 0 until arr.length()) {
                     val t = arr.optString(i).trim()
                     if (t.isNotEmpty()) tags.add(t)
                 }
-                if (tags.isNotEmpty()) prefs.addTagsToBooks(listOf(path), tags)
+                if (tags.isNotEmpty()) prefs.addTagsToBooks(listOf(mappedPath), tags)
             }
         }
 

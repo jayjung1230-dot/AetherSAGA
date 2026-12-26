@@ -137,6 +137,7 @@ class TtsEngineController(
     }
 
     fun speakSample(text: String, voiceName: String? = null, pitch: Float? = null) {
+        if (!isAudioOutputAvailable()) return
         ensureInitialized {
             pitch?.let { tts?.setPitch(it) }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP && !voiceName.isNullOrBlank()) {
@@ -159,7 +160,7 @@ class TtsEngineController(
                 isShutdown = false
                 pendingReadyCallbacks.add(onReady)
                 if (tts == null) {
-                    tts = TextToSpeech(ctx) { st ->
+                    tts = TextToSpeech(ctx.applicationContext) { st ->
                         val callbacksToRun: List<() -> Unit>
                         val queuedUtterance: Pair<String, String>?
                         synchronized(this) {
