@@ -1,6 +1,6 @@
 # Aether SAGA (에테르 사가) - 기능 명세 및 법적·마켓 컴플라이언스 분석서 (FUNCTION.md)
 
-> **앱 버전:** `Ver. 2.9` (공식 릴리즈) | **문서 버전:** v2.9  
+> **앱 버전:** `Ver. 3.0` (공식 메이저 릴리즈) | **문서 버전:** v3.0  
 > **기준 일자:** 2026년 12월 27일  
 > **대상 애플리케이션:** Aether SAGA (*journeys through endless stories*)  
 > **관련 문서:** [RELEASE_NOTES.md](./RELEASE_NOTES.md), [README.md](./README.md), [ARCHITECTURE.md](./ARCHITECTURE.md)  
@@ -8,7 +8,7 @@
 
 ---
 
-## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표 (Ver. 2.9)
+## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표 (Ver. 3.0)
 
 | 구분 항목 | 전자종이 단말기 (흑백 / 컬러 E-Ink) | 스마트폰 · 태블릿 · 폴더블 (LCD / OLED) |
 | :--- | :--- | :--- |

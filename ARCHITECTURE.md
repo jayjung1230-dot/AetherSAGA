@@ -1,10 +1,10 @@
 # Aether SAGA – Architecture Overview
 
-> **Version:** `Ver. 2.9` (Official Release • 2026-12-27)  
+> **Version:** `Ver. 3.0` (Official Major Release • 2026-12-27)  
 > *"Aether SAGA, journeys through endless stories"*  
 > **Release Notes:** [RELEASE_NOTES.md](./RELEASE_NOTES.md)
 
-## E-Ink vs. LCD/OLED Feature Bifurcation Summary (Ver. 2.9)
+## E-Ink vs. LCD/OLED Feature Bifurcation Summary (Ver. 3.0)
 
 | Dimension | E-Ink Devices (`MONO_EINK` / `COLOR_EINK`) | LCD / OLED Devices (`LCD_OLED` incl. Fold & Flip) |
 | :--- | :--- | :--- |

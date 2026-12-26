@@ -169,7 +169,7 @@ class LibraryActivity : Activity() {
         }
         val appTitle = TextView(this).apply {
             val brand = "Aether SAGA"
-            val verText = "  Ver. 2.9"
+            val verText = "  Ver. 3.0"
             val subText = "\njourneys through endless stories"
             val ssb = android.text.SpannableStringBuilder(brand).apply {
                 setSpan(android.text.style.StyleSpan(Typeface.BOLD), 0, brand.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -2543,7 +2543,7 @@ class LibraryActivity : Activity() {
         }
         releaseCard.addView(guideBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         releaseCard.addView(makeDivider())
-        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 2.9", "📋 Release Notes • Ver. 2.9"), inkCol, btnBg, btnBorder) {
+        val releaseBtn = pillButton(L10n.t("📋 릴리즈 노트 (Release Notes) • Ver. 3.0", "📋 Release Notes • Ver. 3.0"), inkCol, btnBg, btnBorder) {
             dlg.dismiss()
             showReleaseNotesDialog(onBack = { settingsMenu() })
         }
@@ -2626,13 +2626,13 @@ class LibraryActivity : Activity() {
         scroll.addView(box)
 
         val verBadge = TextView(this).apply {
-            text = "Aether SAGA  Ver. 2.9"
+            text = "Aether SAGA  Ver. 3.0"
             setPtSize(10.5f)
             setTextColor(inkCol)
             typeface = Typeface.create("serif", Typeface.BOLD)
         }
         val releaseDate = TextView(this).apply {
-            text = L10n.t("정식 릴리즈 • 2026. 12. 13", "Official Release • Dec 13, 2026")
+            text = L10n.t("정식 메이저 릴리즈 • 2026. 12. 27", "Official Major Release • Dec 27, 2026")
             setPtSize(7.5f)
             setTextColor(mutedCol)
             setPadding(0, dp(1), 0, dp(8))
@@ -2669,6 +2669,12 @@ class LibraryActivity : Activity() {
         }
 
         if (L10n.isKorean) {
+            addSection("🌟 Ver. 3.0 글로벌 10개국어, 세로쓰기(縦書き), FB2, Anki 단어장, 취침 타이머 & USB-C DAC 리모콘", listOf(
+                "10개국어 글로벌 현지화 UI & 10개국어 도해 공식 사용 설명서: 한국어(최우선 기본) + DE·EN·ES·FR·IT·JA·PT·ZH(간/번) 현지 표준 용어 완비 및 메인 화면 ⚙ 설정 아이콘 추가",
+                "신규 렌더링·포맷 엔진: 순수 Canvas 정통 세로쓰기(縦書き/縱排 + RTL 넘김), 무의존성 FB2/FB2.ZIP 파서, 만화/스캔본 PDF 2장 양면 펼쳐보기(RTL/LTR + 짝 맞추기)",
+                "학습·오디오·서재 7대 확장: USB-C DAC 이어폰 TTS & 인라인 리모콘 + 취침 타이머(15~60분), StarDict→Anki(.tsv) 단어장, 챕터 눈금 시크바, 완독 별점/한줄평, 감시 폴더 원탭 스캔",
+                "클라우드 & SNS 공유 고도화: 구글 드라이브 자동/수동 동기화, 스마트 멀티 인용구 SNS 발행(스토리 vs. 피드) & '현재 읽고 있는 책' 포함 독서 통계 리포트"
+            ))
             addSection("🚀 Ver. 2.9 도서 정보 편집, EPUB 코드·인용구 서식, PDF 텍스트 검색·복사, 중첩 목차 & 독서 기록 검색", listOf(
                 "도서 메타데이터 직접 편집: 서재에서 길게 눌러 제목·저자·커스텀 표지 이미지를 즉시 수정·초기화",
                 "EPUB 코드 블록(<pre><code>) & 인용문(<blockquote>) 서식: E-Ink/LCD 다크·라이트 자동 대응 고정폭 음영 박스 및 좌측 세로 인용선 렌더링",
@@ -2774,6 +2780,12 @@ class LibraryActivity : Activity() {
                 "WebDAV 원격 독서 위치 동기화 및 설정 JSON 백업/복원"
             ))
         } else {
+            addSection("🌟 Ver. 3.0 Global 10 Languages, Vertical CJK (Tategaki), FB2, Anki Vocab, Sleep Timer & USB-C DAC Remote", listOf(
+                "10-Language Native UI & 10 Illustrated User Guides: Korean (default) + DE, EN, ES, FR, IT, JA, PT, ZH-CN, ZH-TW with authentic e-reader terminology & top-bar ⚙ Settings icon.",
+                "New Rendering & Format Engines: Pure-Canvas Vertical CJK (Tategaki + RTL), zero-dependency FB2/FB2.ZIP container, and 2-page Manga/PDF spreads (RTL/LTR + parity shift).",
+                "Audio, Study & Library Expansions: USB-C DAC TTS + inline earphone remote + Sleep Timer (15-60m), StarDict-to-Anki (.tsv) Vocabulary Builder, Chapter Tick SeekBar, 1-5★ ratings/reviews & Watch Folder scan.",
+                "Cloud & Social Upgrades: Google Drive auto/manual sync, Smart Multi-Quote Social Dispatch (Story vs. Feed) & Reading Stats Card sharing with Currently Reading Books."
+            ))
             addSection("🚀 Ver. 2.9 Book Metadata Editor, EPUB Code/Quote Blocks, PDF Text Search/Copy, Nested TOC & Notes Search", listOf(
                 "Book Metadata Editor: Edit title, author, and custom cover image directly from the library context menu.",
                 "EPUB Code Blocks & Blockquotes: Adaptive E-Ink/LCD Light & Dark shaded monospace code boxes and vertical-bar blockquotes.",

@@ -11,13 +11,13 @@
 
 <p align="center">
   <a href="./README_ko.md">🇰🇷 한국어 설명서 (Korean)</a> •
-  <a href="./RELEASE_NOTES.md">Release Notes (v2.9)</a> •
+  <a href="./RELEASE_NOTES.md">Release Notes (v3.0)</a> •
   <a href="./ARCHITECTURE.md">Architecture Spec</a> •
   <a href="./FUNCTION.md">Functional Spec</a>
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-2.9-blue.svg" alt="Version 2.9" />
+  <img src="https://img.shields.io/badge/version-3.0-blue.svg" alt="Version 3.0" />
   <img src="https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026%2B)-green.svg" alt="Platform" />
   <img src="https://img.shields.io/badge/APK%20Size-~4.1%20MB%20(10--Lang%20UI%20%2B%2010%20Guides)-success.svg" alt="APK Size" />
   <img src="https://img.shields.io/badge/Languages-10%20(KO%20%2B%20DE%2FEN%2FES%2FFR%2FIT%2FJA%2FPT%2FZH)-purple.svg" alt="10 Languages" />
@@ -90,7 +90,7 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
 
 ## 🌟 Highlighted Special Features
 
-### ✨ 0-0. 2-Page Comic/PDF Spread (RTL/LTR + Shift), Metadata Editor, EPUB Code/Quote Blocks, PDF Text Search/Copy, Highlights Search & Nested TOC (Ver. 2.9)
+### ✨ 0-0. Global 10 Languages, Vertical CJK, FB2, Anki Vocab, Sleep Timer, 2-Page Spread (RTL/LTR) & PDF Text Search (Ver. 3.0)
 * **2-Page Facing Spread for Comics (`CBZ/CBR/ZIP`) & Scanned Manga `PDF` (`SpreadPairingHelper`, `PdfAndCbzContainers.kt`)**:
   * Automatic 2-page facing spread (`AUTO` on wide LCD/OLED tablets, foldables & landscape; `DOUBLE` / `SINGLE` overrides; PDF `DOUBLE_PAGE_AUTO`) with spine-flush alignment, automatic solo display for already-merged wide spreads (`w > h * 1.15f`), and exact raw-page restoration on rotation/mode switch.
   * Full **RTL (Right-to-Left Japanese Manga)** vs **LTR (Left-to-Right Korean/Western)** page pairing (`[N+1 | N]` vs `[N | N+1]`) with spatial touch/swipe inversion while keeping physical volume keys, Bluetooth remotes, and auto-turn logically forward/backward.
