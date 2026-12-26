@@ -25,9 +25,10 @@
 4. **하이라이트 보관함 실시간 검색 & EPUB 계층형 목차 (`LibraryActivity.kt`, `EpubContainer.kt`)**:
    - 서재 하이라이트 보관함 상단에 실시간 키워드 검색창 추가 (마지막 표시 카드의 E-Ink `DottedDividerView` 깔끔 숨김 처리 포함).
    - 중첩 NCX `<navPoint>` 깊이(`navDepth`)를 추적해 하위 목차에 `"  └ "` 계층 들여쓰기 적용.
-5. **9개국어 글로벌 UI · 네이티브 전문 용어 · 9개국어 도해 공식 사용 설명서 (`L10n.kt`, `Prefs.kt`, `assets/i18n/*.json`, `assets/books/AetherSAGA_User_Guide_*.epub`)**:
-   - **한국어(`ko`) 최우선 기본** + 알파벳순 8개국어(**`Deutsch`, `English`, `Español`, `Français`, `Italiano`, `日本語`, `简体中文`, `繁體中文`**) 전면 지원 (중국어 본토 간체·대만 번체 용어 구분, 6인치 E-Ink 퀵바 줄바꿈·잘림 0건 검증).
-   - 9개 언어별 네이티브 폰트 인포그래픽 도해가 수록된 공식 사용 설명서 EPUB 9종 번들링 (언어 변경 시 해당 언어 설명서 자동 연결).
+5. **10개국어 글로벌 UI · 현지 전자책 앱 표준 용어 · 10개국어 도해 공식 사용 설명서 (`L10n.kt`, `Prefs.kt`, `assets/i18n/*.json`, `assets/books/AetherSAGA_User_Guide_*.epub`)**:
+   - **한국어(`ko`) 최우선 기본** + 알파벳순 9개국어(**`Deutsch`, `English`, `Español`, `Français`, `Italiano`, `日本語`, `Português`, `简体中文`, `繁體中文`**) 전면 지원 (중국 본토 간체·대만 번체 표준 용어 분리, Kobo/Tolino/Vivlio/Readmoo/BookWalker 표준 용어 교정, 6인치 E-Ink 퀵바 줄바꿈·잘림 0건 검증).
+   - 10개 언어별 네이티브 폰트 인포그래픽 도해가 수록된 공식 사용 설명서 EPUB 10종 번들링 (언어 변경 시 해당 언어 설명서 자동 연결).
+   - **7대 신규 모듈 기능**: `TtsSleepTimer`(15~60분 취침 타이머 + 화면/WakeLock 안전 해제), `WatchFolderScanner`(지정 폴더 원탭 스캔 + Android 11+ 권한 안내), `BookReviewDialog`(1~5★ 별점·한줄평 서재 배지/동기화/Markdown YAML 연동), `ChapterTickSeekBar`(챕터 경계 눈금), `VocabularyManager`(StarDict 사전 직통 저장 + Anki `.tsv` 내보내기), `Fb2Container`(SAX 기반 `.fb2`/`.fb2.zip` 파서·표지 미리보기), `VerticalTextLayoutEngine`(일본어·번체 세로쓰기 + RTL 넘김).
    - `GB18030`(간체)·`Big5`(번체) TXT 인코딩, 다국어 시리즈 인식(`第N巻`/`第N卷`/`Tome`/`Band`/`Tomo`), 다국어 TTS 음성 레이블 및 언어별 오프라인 음성 필터 연동.
    - 리더 내 9개국어 선택기 동기화, 리더→서재 복귀 시 언어 자동 반영, CJK 지역별 한자 자형(`textLocale`) 동적 연동, 통계/날짜 다국어 로케일 포맷 및 9종 공식 사용 설명서 EPUB XML 무결성 검증 완료.
 6. **USB-C 이어폰·DAC 젠더 TTS, 인라인 리모콘 & 구글 드라이브 동기화 전면 보강 (`TtsEngineController.kt`, `MediaButtonSessionHelper.kt`, `GoogleDriveSyncHelper.kt`, `AndroidManifest.xml`, `LibraryActivity.kt`)**:

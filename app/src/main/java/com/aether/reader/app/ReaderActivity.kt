@@ -598,7 +598,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
         val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
         val isComic = (book?.format == "CBZ" || book?.format == "CBR" ||
-            path.endsWith(".cbz", true) || path.endsWith(".cbr", true) || path.endsWith(".zip", true))
+            path.endsWith(".cbz", true) || path.endsWith(".cbr", true) ||
+            (path.endsWith(".zip", true) && !path.endsWith(".fb2.zip", true) && book?.format != "FB2"))
         val isPdf = (book?.format == "PDF" || path.endsWith(".pdf", true))
         if (isComic) {
             addQuickBtn(L10n.t("🎨 만화설정", "🎨 Manga")) { showComicSettingsDialog() }
@@ -703,7 +704,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         scrubberSeek.progress = (pg - 1).coerceIn(0, (total - 1).coerceAtLeast(0))
         (scrubberSeek as? com.aether.reader.features.viewer.ChapterTickSeekBar)?.setChapterTicks(
             engine.chapterStartFractions(),
-            app.prefs.dark
+            isDarkTheme = false
         )
     }
 
@@ -1049,7 +1050,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             return
         }
         val isComicFile = (book?.format == "CBZ" || book?.format == "CBR" ||
-            path.endsWith(".cbz", true) || path.endsWith(".cbr", true) || path.endsWith(".zip", true))
+            path.endsWith(".cbz", true) || path.endsWith(".cbr", true) ||
+            (path.endsWith(".zip", true) && !path.endsWith(".fb2.zip", true) && book?.format != "FB2"))
         val isPdfFile = (book?.format == "PDF" || path.endsWith(".pdf", true))
         val isMangaRtl = when {
             isComicFile -> app.prefs.getBookDirection(path, app.prefs.comicDirection) == "RTL"
@@ -1939,6 +1941,16 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     private fun updateBookmarkIndicator() {
         if (!::bookmarkRibbonView.isInitialized) return
         val bm = findCurrentPageBookmark()
+        val lp = bookmarkRibbonView.layoutParams as? FrameLayout.LayoutParams
+        if (lp != null) {
+            val wantGravity = if (engine.verticalTextEnabled) (Gravity.TOP or Gravity.START) else (Gravity.TOP or Gravity.END)
+            if (lp.gravity != wantGravity) {
+                lp.gravity = wantGravity
+                lp.leftMargin = if (engine.verticalTextEnabled) dp(14) else 0
+                lp.rightMargin = if (engine.verticalTextEnabled) 0 else dp(14)
+                bookmarkRibbonView.layoutParams = lp
+            }
+        }
         bookmarkRibbonView.visibility = if (bm != null) View.VISIBLE else View.GONE
     }
 
@@ -2947,7 +2959,22 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 entries = entries,
                 isDark = isDark,
                 isLcd = isLcd,
-                onRequery = { nextWord -> lookupInOfflineDict(nextWord) }
+                onRequery = { nextWord -> lookupInOfflineDict(nextWord) },
+                onSaveToVocab = { headword, definition ->
+                    val bTitle = book?.title?.ifBlank { engine.bookTitle } ?: engine.bookTitle
+                    scope.launch(Dispatchers.IO) {
+                        com.aether.reader.features.vocab.VocabularyManager.addOrUpdate(
+                            this@ReaderActivity,
+                            com.aether.reader.features.vocab.VocabularyManager.VocabEntry(
+                                word = headword,
+                                definition = definition.take(300),
+                                contextQuote = rawText.trim().take(180),
+                                bookTitle = bTitle
+                            )
+                        )
+                    }
+                    toast(L10n.t("단어장에 추가되었습니다: $headword", "Added to Vocabulary."))
+                }
             )
         }
     }
@@ -4235,7 +4262,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
         val sleepTimerBtn = TextView(this).apply {
             val rem = ttsSleepTimer?.remainingMinutes() ?: 0
-            text = if (rem > 0) "⏱ ${rem}m" else L10n.t("⏱ 취침", "⏱ Sleep Timer")
+            text = if (rem > 0) "⏱ ${rem}m" else L10n.t("⏱ 취침", "⏱ Sleep")
             setPtSize(7.5f)
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             gravity = Gravity.CENTER
@@ -4251,9 +4278,9 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
         ttsSleepTimerBtn = sleepTimerBtn
 
-        row2.addView(chapterLimitBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(5) })
-        row2.addView(voiceSettingsBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(5) })
-        row2.addView(sleepTimerBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.75f))
+        row2.addView(chapterLimitBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f).apply { rightMargin = dp(5) })
+        row2.addView(voiceSettingsBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.0f).apply { rightMargin = dp(5) })
+        row2.addView(sleepTimerBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.85f))
         panel.addView(row2)
 
         // Divider
@@ -4421,15 +4448,13 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                     ttsSleepTimer = com.aether.reader.features.tts.TtsSleepTimer(
                         handler = handler,
                         onTick = { rem ->
-                            ttsSleepTimerBtn?.text = if (rem > 0) "⏱ ${rem}m" else L10n.t("⏱ 취침", "⏱ Sleep Timer")
+                            ttsSleepTimerBtn?.text = if (rem > 0) "⏱ ${rem}m" else L10n.t("⏱ 취침", "⏱ Sleep")
                         },
                         onExpired = {
-                            if (tts.speaking) {
-                                ttsPlaybackRequested = false
-                                tts.pause()
-                                updateTtsStatusUi(isPlaying = false)
+                            pauseTts()
+                            if (!isFinishing && !isDestroyed) {
+                                toast(L10n.t("TTS 취침 타이머가 종료되었습니다", "TTS sleep timer finished"))
                             }
-                            toast(L10n.t("TTS 취침 타이머가 종료되었습니다", "TTS sleep timer finished"))
                         }
                     )
                 }

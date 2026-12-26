@@ -125,14 +125,26 @@ object VocabularyManager {
     }
 
     fun showDialog(activity: Activity, scope: CoroutineScope, onBack: (() -> Unit)? = null) {
-        val entries = loadAll(activity)
+        scope.launch {
+            val entries = withContext(Dispatchers.IO) { loadAll(activity) }
+            if (activity.isFinishing || activity.isDestroyed) return@launch
+            showLoadedDialog(activity, scope, entries, onBack)
+        }
+    }
+
+    private fun showLoadedDialog(
+        activity: Activity,
+        scope: CoroutineScope,
+        entries: List<VocabEntry>,
+        onBack: (() -> Unit)?
+    ) {
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(activity.dp(14), activity.dp(10), activity.dp(14), activity.dp(10))
         }
 
         val summary = TextView(activity).apply {
-            text = L10n.t("저장된 단어: ${entries.size}개 (Anki .tsv 내보내기 지원)", "Saved words: ${entries.size} (Anki .tsv export)")
+            text = "${L10n.t("저장된 단어", "Saved words")}: ${entries.size} (Anki .tsv)"
             setPtSize(8.5f)
             setTextColor(ReaderTheme.EINK_MUTED)
             setPadding(0, 0, 0, activity.dp(8))
@@ -233,9 +245,13 @@ object VocabularyManager {
                     setTextColor(ReaderTheme.EINK_MUTED)
                     setPadding(activity.dp(8), activity.dp(2), activity.dp(4), activity.dp(2))
                     setOnClickListener {
-                        deleteWord(activity, e.word)
                         dlg?.dismiss()
-                        showDialog(activity, scope, onBack)
+                        scope.launch {
+                            withContext(Dispatchers.IO) { deleteWord(activity, e.word) }
+                            if (!activity.isFinishing && !activity.isDestroyed) {
+                                showDialog(activity, scope, onBack)
+                            }
+                        }
                     }
                 }
                 headRow.addView(wTv, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -290,7 +306,13 @@ object VocabularyManager {
                 true
             }
         } catch (_: Throwable) {
-            false
+            try {
+                val fallbackDir = File(ctx.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "AetherSAGA_Vocab").apply { mkdirs() }
+                File(fallbackDir, fileName).writeText(content, Charsets.UTF_8)
+                true
+            } catch (_: Throwable) {
+                false
+            }
         }
     }
 }

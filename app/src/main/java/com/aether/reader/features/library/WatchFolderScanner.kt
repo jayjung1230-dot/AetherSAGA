@@ -18,7 +18,7 @@ import java.io.File
 object WatchFolderScanner {
 
     val SUPPORTED_EXTENSIONS: Set<String> = setOf(
-        "epub", "pdf", "txt", "cbz", "cbr", "zip",
+        "epub", "pdf", "txt", "cbz", "cbr",
         "mobi", "azw", "azw3", "md", "markdown",
         "docx", "odt", "html", "htm", "fb2"
     )

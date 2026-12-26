@@ -51,6 +51,8 @@ object VerticalTextLayoutEngine {
 
     /**
      * Pure-JVM testable vertical pagination math (independent of Android Canvas).
+     * Strips EPUB \uFFFC placeholders, respects UTF-16 surrogate pairs, prevents double hanging punctuation,
+     * and applies optional real paint width measurement for rotated ASCII runs.
      */
     fun paginate(
         rawText: String,
@@ -60,7 +62,8 @@ object VerticalTextLayoutEngine {
         contentTop: Float,
         contentWidth: Float,
         contentHeight: Float,
-        paraGapPx: Float = 0f
+        paraGapPx: Float = 0f,
+        measureText: ((String) -> Float)? = null
     ): List<VerticalPage> {
         val text = rawText.replace("\r\n", "\n").replace('\r', '\n')
         if (text.isEmpty() || contentWidth <= 10f || contentHeight <= 10f) {
@@ -78,6 +81,7 @@ object VerticalTextLayoutEngine {
         var pageStart = 0
         var col = 0
         var y = contentTop
+        var hungInCol = false
 
         fun flushPage(endOff: Int) {
             pages.add(VerticalPage(pageStart, endOff, cells, colPitch, startX, em))
@@ -85,13 +89,16 @@ object VerticalTextLayoutEngine {
             pageStart = endOff
             col = 0
             y = contentTop
+            hungInCol = false
         }
 
         fun advanceColumn(offsetNow: Int, extraPara: Boolean = false) {
             col++
             y = contentTop
-            if (extraPara && paraGapPx > em * 0.45f && col < maxCols) {
-                // Visual paragraph breathing space (capped to avoid blank pages)
+            hungInCol = false
+            // If user configured wide paragraph spacing (>= 12dp equivalent), add 1 subtle breathing column on multi-col pages
+            if (extraPara && paraGapPx >= em * 0.7f && maxCols >= 5 && col < maxCols && cells.isNotEmpty()) {
+                col++
             }
             if (col >= maxCols) {
                 flushPage(offsetNow)
@@ -102,8 +109,12 @@ object VerticalTextLayoutEngine {
         val n = text.length
         while (i < n) {
             val ch = text[i]
+            // Skip non-text object replacement chars (\uFFFC) and BOM (\uFEFF) so no tofu/box renders
+            if (ch == '\uFFFC' || ch == '\uFEFF') {
+                i++
+                continue
+            }
             if (ch == '\n') {
-                // New paragraph -> move to next column to the left
                 if (y > contentTop || cells.isNotEmpty()) {
                     advanceColumn(i + 1, extraPara = true)
                 }
@@ -111,7 +122,6 @@ object VerticalTextLayoutEngine {
                 continue
             }
 
-            // Skip leading ASCII spaces at top of column
             if ((ch == ' ' || ch == '\t') && y == contentTop) {
                 i++
                 continue
@@ -139,7 +149,8 @@ object VerticalTextLayoutEngine {
                     j++
                 }
                 val run = text.substring(i, j)
-                val adv = (run.length * em * 0.56f).coerceAtLeast(em * 0.7f)
+                val measured = measureText?.invoke(run) ?: (run.length * em * 0.62f)
+                val adv = measured.coerceAtLeast(em * 0.7f)
                 if (y + adv > contentTop + usableColH && y > contentTop) {
                     advanceColumn(i)
                 }
@@ -149,28 +160,36 @@ object VerticalTextLayoutEngine {
                 continue
             }
 
+            // Preserve UTF-16 surrogate pairs (e.g. CJK Extension B kanji)
+            val charLen = if (Character.isHighSurrogate(ch) && i + 1 < n && Character.isLowSurrogate(text[i + 1])) 2 else 1
+            val glyphStr = if (charLen == 2) text.substring(i, i + 2) else ch.toString()
+
             val adv = if (ch == ' ') em * 0.45f else em * 1.04f
-            // Kinsoku: allow hanging punctuation at bottom of column instead of starting next column with '。' or '、'
-            val allowHang = ch in TOP_RIGHT_PUNCT || ch == '」' || ch == '』' || ch == '）' || ch == '】'
-            if (!allowHang && y + adv > contentTop + usableColH && y > contentTop) {
-                advanceColumn(i)
+            // Kinsoku: allow at most ONE hanging punctuation char per column to avoid footer collision on `。」`
+            val canHang = !hungInCol && (ch in TOP_RIGHT_PUNCT || ch == '」' || ch == '』' || ch == '）' || ch == '】')
+            if (y + adv > contentTop + usableColH && y > contentTop) {
+                if (canHang) {
+                    hungInCol = true
+                } else {
+                    advanceColumn(i)
+                }
             }
             if (ch != ' ' && ch != '\t') {
                 cells.add(
                     GlyphCell(
                         charOffset = i,
-                        text = ch.toString(),
+                        text = glyphStr,
                         col = col,
                         y = y,
                         advance = adv,
-                        rotate90 = ch in ROTATE_90_CHARS,
-                        shiftTopRight = ch in TOP_RIGHT_PUNCT,
-                        shiftSmallKana = ch in SMALL_KANA
+                        rotate90 = charLen == 1 && ch in ROTATE_90_CHARS,
+                        shiftTopRight = charLen == 1 && ch in TOP_RIGHT_PUNCT,
+                        shiftSmallKana = charLen == 1 && ch in SMALL_KANA
                     )
                 )
             }
             y += adv
-            i++
+            i += charLen
         }
 
         if (cells.isNotEmpty() || pages.isEmpty()) {
@@ -210,8 +229,7 @@ object VerticalTextLayoutEngine {
                 canvas.drawText(cell.text, cx + em * 0.52f, cy + baselineOffset - em * 0.48f, p)
             } else if (cell.shiftSmallKana) {
                 canvas.drawText(cell.text, cx + em * 0.12f, cy + baselineOffset - em * 0.08f, p)
-            } else if (cell.text.length == 2) {
-                // Tate-Chu-Yoko: slightly condensed upright 2-digit number
+            } else if (cell.text.length == 2 && cell.text[0] in '0'..'9') {
                 val prevScale = p.textScaleX
                 p.textScaleX = 0.78f
                 canvas.drawText(cell.text, cx, cy + baselineOffset, p)

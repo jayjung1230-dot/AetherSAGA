@@ -137,7 +137,9 @@ class DocumentPickerActivity : Activity() {
                         "application/epub+zip", "text/plain", "text/markdown", "text/html", "application/pdf",
                         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                         "application/vnd.oasis.opendocument.text",
-                        "application/x-cbz", "application/zip", "application/octet-stream"
+                        "application/x-cbz", "application/zip",
+                        "application/x-fictionbook+xml", "application/xml", "text/xml",
+                        "application/octet-stream"
                     )
                 }
                 Intent(Intent.ACTION_OPEN_DOCUMENT).apply {

@@ -39,10 +39,10 @@ data class BookSeriesGroup(
  */
 object SeriesGroupingHelper {
     private val patterns = listOf(
-        // e.g. "원피스 제12권", "슬램덩크 1권", "삼체 2부", "ワンピース 第3巻", "三体 第2册"
-        Regex("""^(.+?)\s*(?:제\s*|第\s*)?(\d+(?:\.\d+)?)\s*(?:권|화|부|편|巻|卷|册|冊|話)\s*$"""),
-        // e.g. "Dune Vol. 2", "Berserk Volume 14", "Book 3", "Part 2", "Tome 4", "Band 2", "Tomo 3"
-        Regex("""^(.+?)\s*(?:vol\.?|volume|book|part|tome|band|tomo|ch\.?|ep\.?|#)\s*(\d+(?:\.\d+)?)\s*$""", RegexOption.IGNORE_CASE),
+        // e.g. "원피스 제12권", "슬램덩크 1권", "삼체 2부", "ワンピース 第3巻", "三体 第2册", "第1集"
+        Regex("""^(.+?)\s*(?:제\s*|第\s*)?(\d+(?:\.\d+)?)\s*(?:권|화|부|편|巻|卷|册|冊|話|集|季|回)\s*$"""),
+        // e.g. "Dune Vol. 2", "Berserk Volume 14", "Book 3", "Part 2", "Tome 4", "Band 2", "Tomo 3", "Livro 2", "Teil 2"
+        Regex("""^(.+?)\s*(?:vol\.?|volume|book|part|parte|tome|band|bd\.?|buch|teil|tomo|livro|livre|libro|partie|cap\.?|ch\.?|ep\.?|n[º°]\.?|#)\s*(\d+(?:\.\d+)?)\s*$""", RegexOption.IGNORE_CASE),
         // e.g. "드래곤볼 (05)", "Naruto [12]"
         Regex("""^(.+?)\s*[\(\[]\s*(\d+(?:\.\d+)?)\s*[\)\]]\s*$"""),
         // e.g. "슬램덩크 01", "One Piece 104" (trailing number, excluding years 1900..2099)

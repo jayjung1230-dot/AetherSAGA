@@ -139,6 +139,7 @@ class FileImportManager(
                             is com.aether.reader.engine.DocxContainer -> fmt = BookFormat.DOCX
                             is com.aether.reader.engine.OdtContainer -> fmt = BookFormat.ODT
                             is com.aether.reader.engine.HtmlContainer -> fmt = BookFormat.HTML
+                            is com.aether.reader.engine.Fb2Container -> fmt = BookFormat.FB2
                         }
                     }
                 } catch (_: Throwable) {}

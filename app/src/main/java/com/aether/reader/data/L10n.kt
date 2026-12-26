@@ -16,7 +16,7 @@ object L10n {
     )
 
     /**
-     * Korean is pinned first as top-priority default; remaining 8 languages are strictly alphabetical.
+     * Korean is pinned first as top-priority default; remaining 9 languages are strictly alphabetical.
      */
     val SUPPORTED_LANGUAGES: List<LangOption> = listOf(
         LangOption("ko", "한국어 (Korean)", "books/AetherSAGA_User_Guide.epub", "AetherSAGA_User_Guide.epub"),
@@ -148,12 +148,12 @@ object L10n {
         if (en.indexOf('\n') >= 0) {
             dict[en.replace("\n", "\\n")]?.let { return it.replace("\\n", "\n") }
         }
-        // Smart prefix translation for dynamic "Label: value" strings
+        // Smart prefix translation for dynamic "Label: value" strings (normalizing \n -> \\n)
         val colonIdx = en.indexOf(": ")
-        if (colonIdx in 2..48) {
+        if (colonIdx in 2..96) {
             val prefix = en.substring(0, colonIdx)
             val rest = en.substring(colonIdx + 2)
-            val trPrefix = dict[prefix]
+            val trPrefix = dict[prefix] ?: if (prefix.indexOf('\n') >= 0) dict[prefix.replace("\n", "\\n")]?.replace("\\n", "\n") else null
             if (trPrefix != null) {
                 val trRest = dict[rest] ?: rest
                 return "$trPrefix: $trRest"

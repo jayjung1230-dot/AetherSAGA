@@ -256,23 +256,24 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         }
 
         if (verticalTextEnabled) {
-            val rawTxt = c.chapterText(chapter)
+            val normTxt = c.chapterText(chapter).replace("\r\n", "\n").replace('\r', '\n')
             val effectiveLineHeight = if (t.useDocumentDefaults) doc.lineHeight else t.lineHeight
             val dens = vp.dpi / 160f
             val paraGapPx = if (t.useDocumentDefaults) (doc.paragraphSpacingDp * dens) else t.paragraphSpacingPx.toFloat()
             val fullW = (vp.widthPx - activeMarginLeft * 2).coerceAtLeast(60).toFloat()
             val vPages = VerticalTextLayoutEngine.paginate(
-                rawText = rawTxt,
+                rawText = normTxt,
                 charSize = paint.textSize,
                 lineHeightMult = effectiveLineHeight,
                 contentLeft = activeMarginLeft.toFloat(),
                 contentTop = activeMarginTop.toFloat(),
                 contentWidth = fullW,
                 contentHeight = textH.toFloat(),
-                paraGapPx = paraGapPx
+                paraGapPx = paraGapPx,
+                measureText = { s -> paint.measureText(s) }
             )
             val dummySl = StaticLayout.Builder.obtain("", 0, 0, paint, colW).build()
-            return ChLayout(chapter, rawTxt, dummySl, intArrayOf(0, 1), 1, activeMarginLeft, activeMarginTop, activeMarginBottom, vPages)
+            return ChLayout(chapter, normTxt, dummySl, intArrayOf(0, 1), 1, activeMarginLeft, activeMarginTop, activeMarginBottom, vPages)
         }
 
         val rawSpanned = c.chapterSpanned(chapter)
@@ -399,15 +400,16 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         chapterExactMeasured = BooleanArray(chapters.size) { false }
     }
 
-    /** Returns normalized [0f..1f] start positions of each chapter for scrubber tick marks. */
+    /** Returns normalized [0f..1f] start positions of each chapter aligned with SeekBar max = (total - 1). */
     fun chapterStartFractions(): FloatArray {
+        if (isImageBased) return FloatArray(0)
         val counts = chapterPageCounts
         if (counts.size <= 1) return FloatArray(0)
-        val total = counts.sum().coerceAtLeast(1).toFloat()
+        val denom = (counts.sum() - 1).coerceAtLeast(1).toFloat()
         val out = FloatArray(counts.size)
         var acc = 0
         for (i in counts.indices) {
-            out[i] = (acc / total).coerceIn(0f, 1f)
+            out[i] = (acc / denom).coerceIn(0f, 1f)
             acc += counts[i]
         }
         return out
@@ -488,13 +490,9 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         val lay = layoutOf(ref.chapter)
         val vPages = lay.verticalPages
         if (vPages != null) {
-            val vp = viewport
-            val t = typography
-            val doc = container?.documentStyle ?: DocumentStyle()
             val vPage = vPages[ref.page.coerceIn(0, (vPages.size - 1).coerceAtLeast(0))]
-            val paint = if (t != null && vp != null) buildPaint(t, vp, doc) else lay.sl.paint
             val c = Canvas(bmp)
-            VerticalTextLayoutEngine.renderPage(c, vPage, paint, bgColor, fgColor)
+            VerticalTextLayoutEngine.renderPage(c, vPage, lay.sl.paint, bgColor, fgColor)
             c.setBitmap(null)
             if (bmp.width > 0 && bmp.height > 0) bmp.setPixel(0, 0, bmp.getPixel(0, 0))
             return

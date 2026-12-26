@@ -1,8 +1,8 @@
 # Aether SAGA (에테르 사가) - journeys through endless stories
 
-> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.9` (2026. 12. 21 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
-> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `manga` • `docx` • `opds` • `obsidian` • `stardict` • `multilingual` • `tts` • `전자책` • `리더기` • `뷰어`  
-> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~3.9MB, 9개국어 UI & 도해 설명서 9종 포함) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML)·만화 뷰어**  
+> 🌐 **[English Documentation (README.md)](./README.md)** | **현재 버전:** `Ver. 2.9` (2026. 12. 27 정식 릴리즈) | [릴리즈 노트 전문 (RELEASE_NOTES.md)](./RELEASE_NOTES.md)  
+> 🏷️ **키워드 / 검색 태그:** `ebook` • `e-book` • `e-ink` • `reader` • `viewer` • `epub` • `pdf` • `cbz` • `fb2` • `manga` • `docx` • `opds` • `obsidian` • `anki` • `stardict` • `multilingual` • `tategaki` • `tts` • `전자책` • `리더기` • `뷰어`  
+> **E-Ink 전자책 단말기 및 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED)을 위한 초경량(~4.1MB, 10개국어 UI & 도해 설명서 10종 포함) 무의존성 전자책·PDF·문서(DOCX/ODT/HTML/FB2)·만화 뷰어**  
 > *"Aether SAGA, journeys through endless stories"*
 
 **Aether SAGA**는 전자종이(흑백/컬러 E-Ink) 리더기와 안드로이드 스마트폰·태블릿·폴더블(LCD/OLED) 환경 모두에서 **극도의 반응 속도, 2GB RAM 메모리 효율성, 최적의 배터리 수명, 방해 없는 독서 공간**을 제공하기 위해 설계된 네이티브 안드로이드 전자책 리더입니다.
@@ -56,7 +56,8 @@ Aether SAGA는 기기의 디스플레이 패널(반사형 전자잉크 vs 발광
 
 4. **다양한 도서·문서·만화 포맷, 프로급 PDF/EPUB/만화 엔진 & Ver. 2.8 ~ 2.9 완성도 확장**
    - **만화책(`CBZ/CBR/ZIP`) & 스캔본 `PDF` 2장 양면 펼쳐보기 · 우철(RTL)/좌철(LTR) · 1p 짝 맞추기 (`SpreadPairingHelper`, Ver. 2.9)**: LCD/OLED 태블릿·폴더블·가로 화면에서 자동 2장 양면 표시(`자동/2장/1장`, PDF `2장 양면 자동` 지원), 일본 만화 우철(`[N+1 | N]`, 좌측 터치 넘김) 및 물리 키·리모컨·자동 넘김 정방향 유지, 회전/모드 전환 시 원판 페이지 100% 정확 복원, 표지 단독 + 원탭 `[⇄ +1p 밀기]`, 와이드 컷 자동 단독 표시 및 **책별 설정 자동 기억(백업·동기화 포함)**
-   - **9개국어 글로벌 UI & 9개국어 도해 공식 사용 설명서 (`L10n.kt`, `assets/i18n/`, `assets/books/`, Ver. 2.9)**: **한국어(최우선 기본)** + 알파벳순 8개국어(**Deutsch, English, Español, Français, Italiano, 日本語, 简体中文, 繁體中文**) 네이티브 전자책 전문 용어(간체·번체 구분, 6인치 E-Ink 퀵바 0% 오버플로우), `GB18030`/`Big5` TXT 인코딩, 다국어 시리즈 자동 묶기(`第N巻`/`第N卷`/`Tome`/`Band`) 및 **9개 언어별 도해 공식 사용 설명서 EPUB** 내장
+   - **10개국어 글로벌 UI & 10개국어 도해 공식 사용 설명서 (`L10n.kt`, `assets/i18n/`, `assets/books/`, Ver. 2.9)**: **한국어(최우선 기본)** + 알파벳순 9개국어(**Deutsch, English, Español, Français, Italiano, 日本語, Português, 简体中文, 繁體中文**) 현지 전자책 앱 표준 용어(간체·번체 구분, 6인치 E-Ink 퀵바 0% 오버플로우), `GB18030`/`Big5` TXT 인코딩, 다국어 시리즈 자동 묶기(`第N巻`/`第N卷`/`第N集`/`Tome`/`Band`/`Livro`) 및 **10개 언어별 도해 공식 사용 설명서 EPUB** 내장
+   - **7대 신규 모듈 기능 (Ver. 2.9 확장)**: **세로쓰기 엔진(`VerticalTextLayoutEngine`, 縦書き/縱排 + RTL 넘김)**, **무의존성 `FB2`/`.fb2.zip` 컨테이너(`Fb2Container`)**, **단어장 + Anki `.tsv` 내보내기(`VocabularyManager`, StarDict 사전 연동)**, **TTS 취침 타이머(`TtsSleepTimer`, 15~60분)**, **지정 폴더 원탭 스캔(`WatchFolderScanner`)**, **완독 별점·한줄평(`BookReviewDialog`, 서재 배지·동기화·Markdown YAML 연동)**, **하단 슬라이더 챕터 눈금(`ChapterTickSeekBar`)**
    - **USB-C 이어폰 · DAC 젠더 TTS 낭독, 인라인 리모콘 & 구글 드라이브 클라우드 동기화 강화 (Ver. 2.9)**: E-Ink 안전 게이트에 `TYPE_USB_DEVICE` 추가(USB-C DAC 젠더/이어폰 100% 지원), 포그라운드 인라인 리모콘(재생/일시정지·문장 이동) 및 엄선된 오프라인 음성 선택기, Android 11+ 구글 드라이브 앱 직통 수동 업로드 전면 버튼, 클라우드/로컬 저장 위치 판별 배지, 마지막 저장 시각 표시 및 E-Ink 전용 완료 팝업 탑재
    - **도서 메타데이터(제목·저자·표지) 직접 편집기 (`BookMetadataEditorDialog`, Ver. 2.9)**: 서재에서 책을 길게 눌러 제목·저자를 수정하고 사용자 지정 표지 이미지를 바로 교체 (기존 하이라이트 보관함 메타데이터 자동 동기화)
    - **EPUB 코드 블록(`<pre><code>`) & 인용문(`<blockquote>`) 전용 스타일링 (`BookTableSpan`, Ver. 2.9)**: 기술서 코드 블록을 고정폭 폰트·휘도 적응형 음영 박스·좌측 강조선으로, 인용문을 수직선·들여쓰기·이탤릭으로 렌더링 (E-Ink/다크·OLED 블랙 자동 대응)

@@ -446,17 +446,18 @@ object GoogleDriveSyncHelper {
                 if (p.has("comicDoublePageMode")) prefs.comicDoublePageMode = p.optString("comicDoublePageMode", prefs.comicDoublePageMode)
                 if (p.has("comicSplitMode")) prefs.comicSplitMode = p.optString("comicSplitMode", prefs.comicSplitMode)
                 if (p.has("comicContrastBoost")) prefs.comicContrastBoost = p.optBoolean("comicContrastBoost", prefs.comicContrastBoost)
-                p.optJSONObject("bookOverrides")?.let { bo ->
-                    val map = LinkedHashMap<String, Any>()
-                    val keys = bo.keys()
-                    while (keys.hasNext()) {
-                        val k = keys.next()
-                        val v = bo.opt(k)
-                        if (v is Boolean || v is String) map[k] = v
-                    }
-                    prefs.importPerBookOverrides(map)
-                }
             }
+        }
+        // Always merge per-book overrides (ratings, reviews, vertical text, manga/PDF settings) even when device display prefs are preserved
+        root.optJSONObject("preferences")?.optJSONObject("bookOverrides")?.let { bo ->
+            val map = LinkedHashMap<String, Any>()
+            val keys = bo.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                val v = bo.opt(k)
+                if (v is Boolean || v is String || v is Number) map[k] = v
+            }
+            prefs.importPerBookOverrides(map)
         }
         var booksUpdated = 0
         var highlightsAdded = 0

@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong>Ultra-lightweight (~3.9 MB incl. 9-Language UI &amp; 9 Illustrated Guides), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML) &amp; comic reader engineered for E-Ink devices and Android — with 9 native languages, 2-page manga/PDF spread (RTL/LTR), PDF text search, USB-C DAC &amp; remote TTS, OPDS 1.2, Obsidian/Notion Markdown export, StarDict &amp; Google Drive/WebDAV sync.</strong><br>
+  <strong>Ultra-lightweight (~4.1 MB incl. 10-Language UI &amp; 10 Illustrated Guides), zero-dependency e-book, PDF, Office (DOCX/ODT/HTML), FB2 &amp; comic reader engineered for E-Ink devices and Android — with 10 native languages, Vertical Text (Tategaki), 2-page manga/PDF spread (RTL/LTR), PDF text search, USB-C DAC &amp; remote TTS + sleep timer, Vocabulary Builder (Anki), Watch Folder, Book Rating/Review, Chapter Ticks, OPDS 1.2, Obsidian export, StarDict &amp; Google Drive/WebDAV sync.</strong><br>
   <em>"Aether SAGA, journeys through endless stories"</em>
 </p>
 
@@ -19,8 +19,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/version-2.9-blue.svg" alt="Version 2.9" />
   <img src="https://img.shields.io/badge/platform-Android%208.0%2B%20(API%2026%2B)-green.svg" alt="Platform" />
-  <img src="https://img.shields.io/badge/APK%20Size-~3.9%20MB%20(9--Lang%20UI%20%2B%209%20Guides)-success.svg" alt="APK Size" />
-  <img src="https://img.shields.io/badge/Languages-9%20(KO%20%2B%20DE%2FEN%2FES%2FFR%2FIT%2FJA%2FZH)-purple.svg" alt="9 Languages" />
+  <img src="https://img.shields.io/badge/APK%20Size-~4.1%20MB%20(10--Lang%20UI%20%2B%2010%20Guides)-success.svg" alt="APK Size" />
+  <img src="https://img.shields.io/badge/Languages-10%20(KO%20%2B%20DE%2FEN%2FES%2FFR%2FIT%2FJA%2FPT%2FZH)-purple.svg" alt="10 Languages" />
   <img src="https://img.shields.io/badge/Dependencies-Zero%20Heavy%20Libs-orange.svg" alt="Dependencies" />
   <img src="https://img.shields.io/badge/license-Apache%202.0-lightgrey.svg" alt="License" />
 </p>
@@ -72,8 +72,10 @@ Aether SAGA automatically detects display panel physics (reflective e-paper vs. 
   * Automatic 2-page facing spread (`AUTO` on wide LCD/OLED tablets, foldables & landscape; `DOUBLE` / `SINGLE` overrides; PDF `DOUBLE_PAGE_AUTO`) with spine-flush alignment, automatic solo display for already-merged wide spreads (`w > h * 1.15f`), and exact raw-page restoration on rotation/mode switch.
   * Full **RTL (Right-to-Left Japanese Manga)** vs **LTR (Left-to-Right Korean/Western)** page pairing (`[N+1 | N]` vs `[N | N+1]`) with spatial touch/swipe inversion while keeping physical volume keys, Bluetooth remotes, and auto-turn logically forward/backward.
   * **Cover Solo + 1-Tap `[⇄ +1p Shift]` Alignment** and **Per-Book Settings Memory** (backed up & synced via Google Drive/local JSON).
-* **9-Language Global UI & 9 Illustrated Official User Guides (`L10n.kt`, `assets/i18n/`, `assets/books/`)**:
-  * Supports **Korean (`ko`, top-priority default)** plus 8 languages in alphabetical order: **Deutsch (`de`), English (`en`), Español (`es`), Français (`fr`), Italiano (`it`), 日本語 (`ja`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`)** with authentic native e-reader terminology, 0-overflow 6" E-Ink quickbar labels, `GB18030`/`Big5` TXT encoding support, multilingual series grouping (`第N巻`/`第N卷`/`Tome`/`Band`), and **9 localized illustrated User Guide EPUBs**.
+* **10-Language Global UI & 10 Illustrated Official User Guides (`L10n.kt`, `assets/i18n/`, `assets/books/`)**:
+  * Supports **Korean (`ko`, top-priority default)** plus 9 languages in alphabetical order: **Deutsch (`de`), English (`en`), Español (`es`), Français (`fr`), Italiano (`it`), 日本語 (`ja`), Português (`pt`), 简体中文 (`zh-CN`), 繁體中文 (`zh-TW`)** with authentic native e-reader terminology, 0-overflow 6" E-Ink quickbar labels, `GB18030`/`Big5` TXT encoding support, multilingual series grouping (`第N巻`/`第N卷`/`第N集`/`Tome`/`Band`/`Livro`), and **10 localized illustrated User Guide EPUBs**.
+* **7 New Modular Reading & Library Extensions (`features/`, `engine/`)**:
+  * **Vertical Text (`VerticalTextLayoutEngine`)** for Japanese/Traditional Chinese (`縦書き / 縱排`) with RTL touch navigation, **Zero-Dependency `FB2`/`.fb2.zip` (`Fb2Container`)**, **Vocabulary Builder + Anki `.tsv` export (`VocabularyManager`, integrated with StarDict)**, **TTS Sleep Timer (`TtsSleepTimer`)**, **Watch Folder Auto-Scan (`WatchFolderScanner`)**, **Book Star Rating & One-Line Review (`BookReviewDialog`, synced + YAML export)**, and **Chapter Progress Ticks (`ChapterTickSeekBar`)**.
 * **USB-C Earphone & USB-C DAC TTS Support + Inline Remote Control (`TtsEngineController.kt`, `MediaButtonSessionHelper.kt`)**: E-Ink audio safety gate supports Bluetooth, 3.5mm wired, `TYPE_USB_HEADSET`, and `TYPE_USB_DEVICE` (USB-C DAC dongles & headphones), with foreground inline play/pause & next/prev sentence remote control and a curated offline voice picker.
 * **Hardened Google Drive Cloud Sync & Manual Upload (`GoogleDriveSyncHelper.kt`)**: Android 11+ `<queries>` Drive recognition, Cloud vs Local URI verification badge, front-and-center `[☁ Manual Drive Upload]` button, 3-stage SAF stream fallback (`"wt"`→`"w"`→default), last-saved timestamp, and E-Ink-safe confirmation dialogs.
 * **Book Metadata Direct Editor (`features/library/BookMetadataEditorDialog.kt`)**: Long-press any book in the library to edit its title, author, or assign/reset a custom cover image (with OOM-safe disk subsampling `CoverCache.storeFile`, automatic `highlights` metadata sync, and instant `thumbCache` invalidation).

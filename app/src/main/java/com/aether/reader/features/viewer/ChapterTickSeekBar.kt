@@ -32,18 +32,20 @@ class ChapterTickSeekBar(context: Context) : SeekBar(context) {
 
     @Synchronized
     override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        if (tickFractions.isEmpty()) return
-        val trackLeft = paddingLeft.toFloat()
-        val trackRight = (width - paddingRight).toFloat()
-        val trackW = trackRight - trackLeft
-        if (trackW <= 20f) return
-        val cy = height * 0.5f
-        val halfTick = (resources.displayMetrics.density * 4.5f).coerceAtLeast(4f)
-        for (f in tickFractions) {
-            if (f <= 0.01f || f >= 0.99f) continue
-            val x = trackLeft + trackW * f
-            canvas.drawLine(x, cy - halfTick, x, cy + halfTick, tickPaint)
+        if (tickFractions.isNotEmpty()) {
+            val trackLeft = paddingLeft.toFloat()
+            val trackRight = (width - paddingRight).toFloat()
+            val trackW = trackRight - trackLeft
+            if (trackW > 20f) {
+                val cy = height * 0.5f
+                val halfTick = (resources.displayMetrics.density * 4.5f).coerceAtLeast(4f)
+                for (f in tickFractions) {
+                    if (f <= 0.01f || f >= 0.99f) continue
+                    val x = trackLeft + trackW * f
+                    canvas.drawLine(x, cy - halfTick, x, cy + halfTick, tickPaint)
+                }
+            }
         }
+        super.onDraw(canvas)
     }
 }

@@ -153,18 +153,18 @@ class Prefs(ctx: Context) {
         sp.edit().putString(bookSettingKey(path, "pdfm"), mode).apply()
     }
 
-    /** Exports all per-book comic/PDF overrides (`bk_*`) for lossless backup & Google Drive sync. */
+    /** Exports all per-book overrides (`bk_*`: comic/PDF, rating, review, vertical text) for lossless backup & Google Drive sync. */
     fun exportPerBookOverrides(): Map<String, Any> {
         val out = LinkedHashMap<String, Any>()
         for ((k, v) in sp.all) {
-            if (k.startsWith("bk_") && (v is String || v is Boolean)) {
+            if (k.startsWith("bk_") && (v is String || v is Boolean || v is Int)) {
                 out[k] = v
             }
         }
         return out
     }
 
-    /** Imports per-book comic/PDF overrides (`bk_*`) from backup/sync without overwriting unrelated prefs. */
+    /** Imports per-book overrides (`bk_*`) from backup/sync without overwriting unrelated prefs. */
     fun importPerBookOverrides(entries: Map<String, Any>) {
         if (entries.isEmpty()) return
         val ed = sp.edit()
@@ -173,6 +173,7 @@ class Prefs(ctx: Context) {
             when (v) {
                 is Boolean -> ed.putBoolean(k, v)
                 is String -> ed.putString(k, v)
+                is Number -> ed.putInt(k, v.toInt())
             }
         }
         ed.apply()
@@ -617,7 +618,8 @@ class Prefs(ctx: Context) {
     var watchFolderPath by str("watchFolderPath_v1", "")
 
     // ── Per-Book Rating (1..5), One-Line Review & Vertical Text (Tategaki) ──
-    private fun bookPrefHash(path: String): String = Integer.toHexString(path.trim().hashCode())
+    private fun bookPrefHash(path: String): String =
+        path.trim().removePrefix("file://").hashCode().toUInt().toString(16)
 
     fun getBookRating(path: String): Int = sp.getInt("bk_rating_${bookPrefHash(path)}", 0).coerceIn(0, 5)
     fun setBookRating(path: String, rating: Int) {

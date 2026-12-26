@@ -1039,7 +1039,7 @@ class LibraryActivity : Activity() {
         val optEditMeta = L10n.t("✏ 도서 정보 편집 (제목·저자·표지)", "✏ Edit Book Info (Title·Author·Cover)")
         val curRating = app.prefs.getBookRating(b.path)
         val ratingSuffix = if (curRating > 0) " (${com.aether.reader.features.library.BookReviewDialog.formatStars(curRating)})" else ""
-        val optReview = L10n.t("⭐ 별점 및 한줄평$ratingSuffix", "⭐ Book Rating & Review$ratingSuffix")
+        val optReview = L10n.t("⭐ 별점 및 한줄평", "⭐ Book Rating & Review") + ratingSuffix
         val optTags = L10n.t("🏷 도서 태그 편집", "🏷 Edit Book Tags")
         val optEmail = L10n.t("✉ 이메일로 도서 파일 전송", "✉ Send Book File via Email")
         val optZip = L10n.t("📦 하이라이트 압축파일(ZIP) 이메일 전송", "📦 Export Highlights (ZIP) via Email")
@@ -2558,6 +2558,22 @@ class LibraryActivity : Activity() {
     }
 
     private fun showWatchFolderScanDialog() {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R && !android.os.Environment.isExternalStorageManager()) {
+            AlertDialog.Builder(this)
+                .setTitle(L10n.t("저장소 접근 권한 필요", "Storage Access Required"))
+                .setMessage(L10n.t("폴더 내 전자책 파일을 스캔하려면 '모든 파일 접근 권한'을 허용해 주세요.", "Please grant All Files Access permission to scan e-book folders."))
+                .setPositiveButton(L10n.t("설정 열기", "Open Settings")) { _, _ ->
+                    try {
+                        startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+                    } catch (_: Throwable) {
+                        try { startActivity(Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)) } catch (_: Throwable) {}
+                    }
+                }
+                .setNegativeButton(L10n.t("취소", "Cancel"), null)
+                .create()
+                .showWithOptimalWidth(this, onBack = { settingsMenu() })
+            return
+        }
         val candidates = com.aether.reader.features.library.WatchFolderScanner.defaultCandidateFolders().toMutableList()
         val savedPath = app.prefs.watchFolderPath
         if (savedPath.isNotBlank()) {
@@ -2590,10 +2606,7 @@ class LibraryActivity : Activity() {
                     )
                     updateList()
                     toast(
-                        L10n.t(
-                            "스캔 완료: 새 도서 ${report.importedCount}권 추가 (중복 ${report.duplicateCount}권)",
-                            "Scan done: +${report.importedCount} new (${report.duplicateCount} duplicates)"
-                        )
+                        "${L10n.t("폴더 스캔 완료", "Scan complete")}: +${report.importedCount} (${L10n.t("중복", "Duplicates")}: ${report.duplicateCount})"
                     )
                 }
             }
@@ -3008,8 +3021,10 @@ class LibraryActivity : Activity() {
             authorTv.text = if (itemShelf.isNotBlank() && app.prefs.selectedShelf.isBlank()) {
                 "$baseAuthor  •  📁 $itemShelf"
             } else baseAuthor
+            val itemRating = app.prefs.getBookRating(item.path)
+            val starTag = if (itemRating > 0) " ★$itemRating" else ""
             badgeTv.visibility = View.VISIBLE
-            badgeTv.text = if (pct > 0) "${item.format} • $pct%" else item.format
+            badgeTv.text = (if (pct > 0) "${item.format} • $pct%" else item.format) + starTag
 
             if (pct > 0) {
                 pb.progress = pct

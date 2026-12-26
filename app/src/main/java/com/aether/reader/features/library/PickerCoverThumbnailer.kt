@@ -24,7 +24,7 @@ object PickerCoverThumbnailer {
     private const val TARGET_W = 104
     private const val TARGET_H = 144
 
-    private val supportedExts = setOf("epub", "pdf", "cbz", "zip", "mobi", "azw3")
+    private val supportedExts = setOf("epub", "pdf", "cbz", "zip", "mobi", "azw3", "fb2")
     private val imageExts = setOf("jpg", "jpeg", "png", "webp", "bmp", "gif")
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -90,6 +90,13 @@ object PickerCoverThumbnailer {
     }
 
     private fun extractThumbnail(file: File): Bitmap? {
+        val nameLower = file.name.lowercase(Locale.ROOT)
+        if (nameLower.endsWith(".fb2") || nameLower.endsWith(".fb2.zip")) {
+            return try {
+                val bytes = com.aether.reader.engine.Fb2Container(file.absolutePath).use { it.coverBytes() }
+                bytes?.let { decodeSubsampled(it) }
+            } catch (_: Throwable) { null }
+        }
         return when (file.extension.lowercase(Locale.ROOT)) {
             "epub" -> extractEpubCover(file)
             "pdf" -> extractPdfFirstPage(file)

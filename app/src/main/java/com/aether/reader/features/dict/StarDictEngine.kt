@@ -527,7 +527,8 @@ object StarDictEngine {
         entries: List<DictEntry>,
         isDark: Boolean,
         isLcd: Boolean,
-        onRequery: (String) -> Unit
+        onRequery: (String) -> Unit,
+        onSaveToVocab: ((headword: String, definition: String) -> Unit)? = null
     ) {
         val dp = { v: Int -> TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), context.resources.displayMetrics).toInt() }
         val bg = if (isDark) ReaderTheme.DARK_SURFACE else ReaderTheme.EINK_PAPER
@@ -619,11 +620,36 @@ object StarDictEngine {
                         cornerRadius = dp(6).toFloat()
                     }
                 }
+                val headerRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = android.view.Gravity.CENTER_VERTICAL
+                }
                 val header = TextView(context).apply {
                     text = "${e.headword}  ·  ${e.dictName}"
                     setTextColor(fg)
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
                     typeface = ReaderTheme.uiFontBold
+                }
+                headerRow.addView(header, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                if (onSaveToVocab != null) {
+                    val addVocabBtn = TextView(context).apply {
+                        text = L10n.t("+ 단어장", "+ Add to Vocabulary")
+                        setTextColor(fg)
+                        setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
+                        typeface = ReaderTheme.uiFontBold
+                        setPadding(dp(8), dp(4), dp(8), dp(4))
+                        background = GradientDrawable().apply {
+                            setColor(bg)
+                            setStroke(dp(1).coerceAtLeast(1), border)
+                            cornerRadius = dp(6).toFloat()
+                        }
+                        setOnClickListener {
+                            onSaveToVocab(e.headword, e.definition)
+                            isEnabled = false
+                            alpha = 0.5f
+                        }
+                    }
+                    headerRow.addView(addVocabBtn)
                 }
                 val defTv = TextView(context).apply {
                     text = e.definition
@@ -632,7 +658,7 @@ object StarDictEngine {
                     setLineSpacing(0f, 1.35f)
                     setPadding(0, dp(6), 0, 0)
                 }
-                card.addView(header)
+                card.addView(headerRow)
                 card.addView(defTv)
                 contentBox.addView(card, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
             }
