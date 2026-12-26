@@ -62,6 +62,11 @@ Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide
 | ![USB-C DAC Audio TTS & Offline Study Tools](docs/images/feature_tts_vocab_study.jpg) | ![10 Global Languages, Cloud Sync & Knowledge Export](docs/images/feature_sync_export_10lang.jpg) |
 | **USB-C DAC earphones, inline remotes, Sleep Timer, StarDict & Anki `.tsv` export** | **10 native languages + 10 guides, Google Drive/WebDAV 3-way sync & Obsidian `.md`** |
 
+| Smart Multi-Quote Social Dispatch (Story vs. Feed) | Rich Reading Milestone & Stats Sharing |
+| :---: | :---: |
+| ![Smart Multi-Quote Social Dispatch](docs/images/feature_social_quote_dispatch.jpg) | ![Rich Reading Milestone & Stats Sharing with Currently Reading Books](docs/images/feature_reading_stats_currently_reading.jpg) |
+| **9:16 bundled Story cards, 1:1 Feed carousels, Mind Map & Email ZIP archive** | **Pure-Canvas Weekly/Monthly/Yearly stats & shareable Currently Reading Books card** |
+
 ---
 
 ## 📊 E-Ink vs. LCD/OLED Feature Bifurcation Matrix

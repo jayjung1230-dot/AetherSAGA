@@ -33,6 +33,11 @@
 | ![USB-C DAC TTS 및 오프라인 사전·Anki 단어장](docs/images/feature_tts_vocab_study.jpg) | ![10개국어, 구글 드라이브/WebDAV 동기화 및 Obsidian 내보내기](docs/images/feature_sync_export_10lang.jpg) |
 | **USB-C 유선/블루투스 이어폰 리모콘·취침 타이머·StarDict 사전·Anki `.tsv` 단어장** | **한국어 최우선 10개국어 + 도해 가이드 10종·드라이브/WebDAV 동기화·Obsidian `.md`** |
 
+| 스마트 멀티 인용구 SNS 공유 (Story vs. Feed) | "읽고 있는 책" 포함 독서 통계 · 마일스톤 리포트 공유 |
+| :---: | :---: |
+| ![스마트 멀티 인용구 SNS 공유](docs/images/feature_social_quote_dispatch.jpg) | ![읽고 있는 책 포함 독서 통계 및 마일스톤 공유](docs/images/feature_reading_stats_currently_reading.jpg) |
+| **9:16 스토리 종합 카드·1:1 피드 슬라이드·독서 뇌 지도·ZIP 이메일 전송** | **순수 Canvas 주간/월간/연간 차트·목표 달성률·현재 읽고 있는 책 인포그래픽 공유** |
+
 ---
 
 ## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표
