@@ -215,7 +215,7 @@ class LibraryActivity : Activity() {
         val importBtn = pillButton(L10n.t("+ 책 추가", "+ Add Book"), if (isDark) Color.BLACK else Color.WHITE, if (isDark) Color.WHITE else ReaderTheme.ACCENT_CHARCOAL) {
             showBookPicker()
         }
-        val settingsBtn = pillButton(L10n.t("설정", "Settings"), inkCol, cardBgCol, borderCol) { settingsMenu() }
+        val settingsBtn = pillButton("⚙ " + L10n.t("설정", "Settings"), inkCol, cardBgCol, borderCol) { settingsMenu() }
 
         headerActions.addView(selectBtn)
         headerActions.addView(View(this), LinearLayout.LayoutParams(dp(6), 1))
