@@ -50,6 +50,20 @@ Adhering to a strict **Zero Heavy Library Policy** (no Jetpack Compose, no Glide
 
 ---
 
+## 🖼️ Feature Showcase Gallery
+
+| Dual-Engine E-Ink & LCD/OLED | 2-Page Manga Spread & Vertical Text |
+| :---: | :---: |
+| ![Dual-Engine Display Adaptation](docs/images/feature_eink_lcd_dual.jpg) | ![2-Page Manga Spreads, Vertical Text & 12 Formats](docs/images/feature_manga_vertical_formats.jpg) |
+| **Zero-animation E-Ink high contrast vs. 4 LCD/OLED eye-care themes & foldables** | **RTL/LTR facing spread, `+1p` shift, Japanese/Chinese Tategaki & 12 formats** |
+
+| USB-C DAC TTS & Offline Study Tools | 10 Languages, Cloud Sync & Export |
+| :---: | :---: |
+| ![USB-C DAC Audio TTS & Offline Study Tools](docs/images/feature_tts_vocab_study.jpg) | ![10 Global Languages, Cloud Sync & Knowledge Export](docs/images/feature_sync_export_10lang.jpg) |
+| **USB-C DAC earphones, inline remotes, Sleep Timer, StarDict & Anki `.tsv` export** | **10 native languages + 10 guides, Google Drive/WebDAV 3-way sync & Obsidian `.md`** |
+
+---
+
 ## 📊 E-Ink vs. LCD/OLED Feature Bifurcation Matrix
 
 Aether SAGA automatically detects display panel physics (reflective e-paper vs. emissive LCD/OLED) and dynamically bifurcates features and UI:

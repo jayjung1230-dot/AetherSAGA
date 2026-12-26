@@ -21,6 +21,20 @@
 
 ---
 
+## 🖼️ 주요 기능 한눈에 보기 (Feature Showcase)
+
+| E-Ink & LCD/OLED 듀얼 디스플레이 최적화 | 만화/PDF 2장 양면 · 세로쓰기 · 12종 포맷 |
+| :---: | :---: |
+| ![E-Ink & LCD/OLED 듀얼 디스플레이 최적화](docs/images/feature_eink_lcd_dual.jpg) | ![만화 2장 양면, 세로쓰기 및 12종 포맷](docs/images/feature_manga_vertical_formats.jpg) |
+| **E-Ink 무애니메이션 고대비·하드웨어 조명 vs LCD/OLED 4대 테마·폴더블 대응** | **우철/좌철 양면 펼침·`+1p` 짝 맞추기·일본어/번체 세로쓰기·EPUB/PDF/FB2 지원** |
+
+| USB-C DAC TTS · 취침 타이머 · 오프라인 학습 | 10개국어 · 클라우드 3-Way 동기화 · 지식 내보내기 |
+| :---: | :---: |
+| ![USB-C DAC TTS 및 오프라인 사전·Anki 단어장](docs/images/feature_tts_vocab_study.jpg) | ![10개국어, 구글 드라이브/WebDAV 동기화 및 Obsidian 내보내기](docs/images/feature_sync_export_10lang.jpg) |
+| **USB-C 유선/블루투스 이어폰 리모콘·취침 타이머·StarDict 사전·Anki `.tsv` 단어장** | **한국어 최우선 10개국어 + 도해 가이드 10종·드라이브/WebDAV 동기화·Obsidian `.md`** |
+
+---
+
 ## 📊 E-Ink 단말기 vs LCD/OLED 기기 기능 구분 상세 비교표
 
 Aether SAGA는 기기의 디스플레이 패널(반사형 전자잉크 vs 발광형 LCD/OLED)과 하드웨어 특성을 자동 감지하여, **각 화면에 꼭 필요한 기능은 극대화하고 어울리지 않는 기능은 자동으로 은닉(Bifurcation)**합니다.
