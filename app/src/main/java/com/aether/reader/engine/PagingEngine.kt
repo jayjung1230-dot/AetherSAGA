@@ -96,7 +96,7 @@ class BookImageSpan(val bitmap: Bitmap) : ReplacementSpan() {
     }
 }
 
-enum class BookFormat { EPUB, TXT, PDF, MOBI, AZW3, CBZ, CBR, MD, DOCX, ODT, HTML }
+enum class BookFormat { EPUB, TXT, PDF, MOBI, AZW3, CBZ, CBR, MD, DOCX, ODT, HTML, FB2 }
 
 /**
  * Style rules extracted directly from the book file (EPUB CSS/HTML or TXT layout).

@@ -129,7 +129,8 @@ object Containers {
             "docx" -> return BookFormat.DOCX
             "odt" -> return BookFormat.ODT
             "html", "htm" -> return BookFormat.HTML
-            "txt", "fb2", "log" -> return BookFormat.TXT
+            "fb2" -> return BookFormat.FB2
+            "txt", "log" -> return BookFormat.TXT
         }
 
         // Check MIME type from ContentResolver if extension was absent in SAF URI
@@ -165,6 +166,7 @@ object Containers {
             displayName.contains(".docx", ignoreCase = true) -> BookFormat.DOCX
             displayName.contains(".odt", ignoreCase = true) -> BookFormat.ODT
             displayName.contains(".html", ignoreCase = true) || displayName.contains(".htm", ignoreCase = true) -> BookFormat.HTML
+            displayName.contains(".fb2", ignoreCase = true) -> BookFormat.FB2
             cleanPath.startsWith("content://") -> BookFormat.TXT
             else -> null
         }
@@ -198,13 +200,16 @@ object Containers {
                     }
                     var hasOpfOrHtml = false
                     var hasImages = false
+                    var hasFb2 = false
                     val entries = z.entries()
                     while (entries.hasMoreElements()) {
                         val name = entries.nextElement().name.lowercase()
+                        if (name.endsWith(".fb2")) hasFb2 = true
                         if (name.endsWith(".opf") || name.endsWith(".xhtml") || name.endsWith(".ncx")) hasOpfOrHtml = true
                         if (name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".png") || name.endsWith(".webp")) hasImages = true
                     }
                     return when {
+                        hasFb2 -> BookFormat.FB2
                         hasOpfOrHtml -> BookFormat.EPUB
                         hasImages -> BookFormat.CBZ
                         else -> BookFormat.EPUB
@@ -223,6 +228,7 @@ object Containers {
         return when (ext) {
             "md", "markdown" -> BookFormat.MD
             "html", "htm" -> BookFormat.HTML
+            "fb2" -> BookFormat.FB2
             else -> BookFormat.TXT
         }
     }
@@ -466,6 +472,7 @@ object Containers {
                 BookFormat.DOCX -> DocxContainer(actualPath, cleanTitle)
                 BookFormat.ODT -> OdtContainer(actualPath, cleanTitle)
                 BookFormat.HTML -> HtmlContainer(actualPath, cleanTitle)
+                BookFormat.FB2 -> Fb2Container(actualPath, cleanTitle)
                 else -> TxtContainer(actualPath, false, enc, cleanTitle)
             }
         } catch (e: Throwable) {

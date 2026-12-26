@@ -68,7 +68,9 @@ object MarkdownNoteExporter {
         highlights: List<HighlightEntity>,
         fallbackTitle: String = "",
         fallbackAuthor: String = "",
-        exportedAtMs: Long = System.currentTimeMillis()
+        exportedAtMs: Long = System.currentTimeMillis(),
+        bookRating: Int = 0,
+        bookReview: String = ""
     ): String {
         val isoDate = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date(exportedAtMs))
         val displayDate = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date(exportedAtMs))
@@ -92,6 +94,8 @@ object MarkdownNoteExporter {
             appendLine("---")
             appendLine("title: ${escapeYaml(docTitle)}")
             if (docAuthor.isNotBlank()) appendLine("author: ${escapeYaml(docAuthor)}")
+            if (singleBook && bookRating in 1..5) appendLine("rating: \"$bookRating/5\"")
+            if (singleBook && bookReview.isNotBlank()) appendLine("review: ${escapeYaml(bookReview)}")
             appendLine("source: \"Aether SAGA\"")
             appendLine("exported: \"$isoDate\"")
             appendLine("highlights: $hlCount")
@@ -361,7 +365,10 @@ object MarkdownNoteExporter {
                 scope.launch {
                     val text = withContext(Dispatchers.Default) {
                         if (format == ExportFormat.MARKDOWN) {
-                            buildMarkdown(items, title, author)
+                            val bPath = items.firstOrNull()?.bookPath.orEmpty()
+                            val rating = if (bPath.isNotBlank()) app.prefs.getBookRating(bPath) else 0
+                            val review = if (bPath.isNotBlank()) app.prefs.getBookReview(bPath) else ""
+                            buildMarkdown(items, title, author, bookRating = rating, bookReview = review)
                         } else {
                             buildPlainText(items, title, author)
                         }

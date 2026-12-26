@@ -26,6 +26,7 @@ object L10n {
         LangOption("fr", "Français (French)", "books/AetherSAGA_User_Guide_fr.epub", "AetherSAGA_User_Guide_fr.epub"),
         LangOption("it", "Italiano (Italian)", "books/AetherSAGA_User_Guide_it.epub", "AetherSAGA_User_Guide_it.epub"),
         LangOption("ja", "日本語 (Japanese)", "books/AetherSAGA_User_Guide_ja.epub", "AetherSAGA_User_Guide_ja.epub"),
+        LangOption("pt", "Português (Portuguese)", "books/AetherSAGA_User_Guide_pt.epub", "AetherSAGA_User_Guide_pt.epub"),
         LangOption("zh-CN", "简体中文 (Chinese Simplified)", "books/AetherSAGA_User_Guide_zh-CN.epub", "AetherSAGA_User_Guide_zh-CN.epub"),
         LangOption("zh-TW", "繁體中文 (Chinese Traditional)", "books/AetherSAGA_User_Guide_zh-TW.epub", "AetherSAGA_User_Guide_zh-TW.epub")
     )
@@ -103,6 +104,7 @@ object L10n {
         "fr" -> Locale.FRANCE
         "it" -> Locale.ITALY
         "ja" -> Locale.JAPAN
+        "pt" -> Locale("pt", "BR")
         "zh-CN" -> Locale.SIMPLIFIED_CHINESE
         "zh-TW" -> Locale.TRADITIONAL_CHINESE
         else -> Locale.KOREAN

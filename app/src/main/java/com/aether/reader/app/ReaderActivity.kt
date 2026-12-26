@@ -545,8 +545,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         scrubHeader.addView(nextChBtn)
         scrubCard.addView(scrubHeader)
 
-        // Page Scrubber SeekBar (Whole-Book Global Page Navigation)
-        scrubberSeek = SeekBar(this).apply {
+        // Page Scrubber SeekBar (Whole-Book Global Page Navigation with Chapter Tick Marks)
+        scrubberSeek = com.aether.reader.features.viewer.ChapterTickSeekBar(this).apply {
             setPadding(dp(4), dp(8), dp(4), dp(4))
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {
@@ -701,6 +701,10 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         scrubberLabel.text = "$line1\n$line2"
         scrubberSeek.max = (total - 1).coerceAtLeast(0)
         scrubberSeek.progress = (pg - 1).coerceIn(0, (total - 1).coerceAtLeast(0))
+        (scrubberSeek as? com.aether.reader.features.viewer.ChapterTickSeekBar)?.setChapterTicks(
+            engine.chapterStartFractions(),
+            app.prefs.dark
+        )
     }
 
     private fun updateProgressDisplay() {
@@ -719,6 +723,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
     // ---- configuration -----------------------------------------------------------------
 
     private fun configureEngine() {
+        engine.verticalTextEnabled = !engine.isImageBased && app.prefs.isBookVerticalText(path)
         val vw = if (view.width > 0) view.width else null
         val vh = if (view.height > 0) view.height else null
         strategy = app.profiles.detect(app.prefs.displaySettings(), vw, vh)
@@ -1049,7 +1054,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val isMangaRtl = when {
             isComicFile -> app.prefs.getBookDirection(path, app.prefs.comicDirection) == "RTL"
             isPdfFile -> app.prefs.getBookDirection(path, app.prefs.pdfDirection) == "RTL"
-            else -> false
+            else -> !engine.isImageBased && app.prefs.isBookVerticalText(path)
         }
         // Only invert spatial touch/swipe gestures for Right-to-Left Manga;
         // physical volume keys, Bluetooth remotes, and auto-turn always advance logically forward/backward.
@@ -1731,6 +1736,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         val optNote = L10n.t("메모 추가 (Add Note)...", "Add Note...")
         val optGemini = L10n.t("✨ Gemini AI (Beta) 해석 & 토론", "✨ Gemini AI (Beta) Insights & Discussion")
         val optDict = L10n.t("📖 오프라인 사전 검색 (StarDict)", "📖 Offline Dictionary (StarDict)")
+        val optVocab = L10n.t("📝 단어장에 추가 (Vocabulary)", "+ Add to Vocabulary")
         val optCopy = L10n.t("텍스트 복사 (Copy)", "Copy Text")
         val optFootnote = L10n.t("인라인 각주/미주 보기 (Footnote)", "View Footnote")
         val optShare = L10n.t("문장 공유하기 (이메일 · SNS)", "Share Quote (Email · SNS)")
@@ -1748,6 +1754,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         menuItems += optBg
         menuItems += optNote
         menuItems += optDict
+        menuItems += optVocab
         val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
         if (isLcd && app.prefs.geminiAiEnabled) {
             menuItems += optGemini
@@ -1793,6 +1800,19 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
                 optBg -> saveHighlight(r, 2, "")
                 optNote -> inputDialog(L10n.t("독서 메모 작성", "Write Reading Note"), multiline = true) { saveHighlight(r, 0, it) }
                 optDict -> lookupInOfflineDict(r.text)
+                optVocab -> {
+                    val word = com.aether.reader.features.dict.StarDictEngine.extractLookupWord(r.text).ifBlank { r.text.trim().take(40) }
+                    com.aether.reader.features.vocab.VocabularyManager.addOrUpdate(
+                        this,
+                        com.aether.reader.features.vocab.VocabularyManager.VocabEntry(
+                            word = word,
+                            definition = "",
+                            contextQuote = r.text.trim().take(180),
+                            bookTitle = book?.title?.ifBlank { engine.bookTitle } ?: engine.bookTitle
+                        )
+                    )
+                    toast(L10n.t("단어장에 추가되었습니다: $word", "Added to Vocabulary."))
+                }
                 optGemini -> {
                     val isLcd = app.isLcdMode(if (::strategy.isInitialized) strategy else null)
                     val isDark = isLcd && (app.prefs.readingTheme == "DARK" || app.prefs.readingTheme == "OLED_BLACK")
@@ -2129,6 +2149,34 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         docModeRow.addView(docModeLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
         docModeRow.addView(docModeSwitch)
         fontCard.addView(docModeRow)
+
+        if (!engine.isImageBased) {
+            fontCard.addView(thinDivider())
+            val vertRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, dp(5), 0, dp(5))
+            }
+            val vertLabel = TextView(this).apply {
+                text = L10n.t("세로쓰기 (縦書き / 縱排)", "Vertical Text (Tategaki)")
+                setPtSize(9f)
+                setTextColor(ReaderTheme.EINK_INK)
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            }
+            lateinit var vertSwitch: ToggleSwitchView
+            vertSwitch = toggleSwitch(p.isBookVerticalText(path)) {
+                val next = !p.isBookVerticalText(path)
+                p.setBookVerticalText(path, next)
+                vertSwitch.isChecked = next
+                relayoutNow()
+            }
+            valueUpdaters += {
+                vertSwitch.isChecked = p.isBookVerticalText(path)
+            }
+            vertRow.addView(vertLabel, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = dp(8) })
+            vertRow.addView(vertSwitch)
+            fontCard.addView(vertRow)
+        }
         box.addView(fontCard)
 
         // Section 2: 조판 수치 상세 조절 (Typography Steppers Card)
@@ -3934,6 +3982,7 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
 
     private fun stopTtsSession() {
         ttsPlaybackRequested = false
+        ttsSleepTimer?.cancel()
         tts.stop()
         view.ttsHighlightRects = null
         applyTtsKeepScreenOn(false)
@@ -4184,8 +4233,27 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         }
         ttsVoiceSettingsBtn = voiceSettingsBtn
 
-        row2.addView(chapterLimitBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(6) })
-        row2.addView(voiceSettingsBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f))
+        val sleepTimerBtn = TextView(this).apply {
+            val rem = ttsSleepTimer?.remainingMinutes() ?: 0
+            text = if (rem > 0) "⏱ ${rem}m" else L10n.t("⏱ 취침", "⏱ Sleep Timer")
+            setPtSize(7.5f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setPadding(dp(6), dp(6), dp(6), dp(6))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(if (isEink) Color.WHITE else 0xFFF8FAFC.toInt())
+                setStroke(dp(1), if (isEink) ReaderTheme.EINK_BORDER_CONTRAST else 0xFFCBD5E1.toInt())
+            }
+            setTextColor(if (isEink) Color.BLACK else 0xFF1E293B.toInt())
+            setOnClickListener { showTtsSleepTimerDialog() }
+        }
+        ttsSleepTimerBtn = sleepTimerBtn
+
+        row2.addView(chapterLimitBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(5) })
+        row2.addView(voiceSettingsBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.1f).apply { rightMargin = dp(5) })
+        row2.addView(sleepTimerBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 0.75f))
         panel.addView(row2)
 
         // Divider
@@ -4335,6 +4403,41 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
         rootFrame.addView(panel, params)
     }
 
+
+    private var ttsSleepTimer: com.aether.reader.features.tts.TtsSleepTimer? = null
+    private var ttsSleepTimerBtn: TextView? = null
+
+    private fun showTtsSleepTimerDialog() {
+        val presets = com.aether.reader.features.tts.TtsSleepTimer.PRESET_MINUTES
+        val labels = presets.map { m ->
+            if (m == 0) L10n.t("끄기 (Off)", "Off") else "${m}m"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(L10n.t("⏱ TTS 취침 타이머", "⏱ Sleep Timer"))
+            .setItems(labels) { d, which ->
+                d.dismiss()
+                val mins = presets[which]
+                if (ttsSleepTimer == null) {
+                    ttsSleepTimer = com.aether.reader.features.tts.TtsSleepTimer(
+                        handler = handler,
+                        onTick = { rem ->
+                            ttsSleepTimerBtn?.text = if (rem > 0) "⏱ ${rem}m" else L10n.t("⏱ 취침", "⏱ Sleep Timer")
+                        },
+                        onExpired = {
+                            if (tts.speaking) {
+                                ttsPlaybackRequested = false
+                                tts.pause()
+                                updateTtsStatusUi(isPlaying = false)
+                            }
+                            toast(L10n.t("TTS 취침 타이머가 종료되었습니다", "TTS sleep timer finished"))
+                        }
+                    )
+                }
+                if (mins == 0) ttsSleepTimer?.cancel() else ttsSleepTimer?.start(mins)
+            }
+            .create()
+            .showWithOptimalWidth(this)
+    }
 
     private fun updateTtsVoiceDisplay() {
         val p = app.prefs
@@ -5719,6 +5822,8 @@ class ReaderActivity : Activity(), ReaderView.Listener, FrontlightHost {
             try { unregisterReceiver(noisyAudioReceiver) } catch (_: Throwable) {}
             noisyReceiverRegistered = false
         }
+        ttsSleepTimer?.cancel()
+        ttsSleepTimer = null
         mediaSessionHelper?.release()
         mediaSessionHelper = null
         applyTtsKeepScreenOn(false)

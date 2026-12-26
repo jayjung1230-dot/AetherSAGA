@@ -130,6 +130,7 @@ class TtsEngineController(
             "es" -> "Español"
             "fr" -> "Français"
             "it" -> "Italiano"
+            "pt" -> "Português"
             "en" -> v.locale.country.uppercase(Locale.ROOT).ifBlank { "EN" }
             else -> v.locale.displayLanguage.ifBlank { v.locale.language.uppercase(Locale.ROOT) }
         }

@@ -114,6 +114,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
 
     val isImageBased: Boolean get() = container?.isImageBased == true
     val documentStyle: DocumentStyle get() = container?.documentStyle ?: DocumentStyle()
+    @Volatile var verticalTextEnabled: Boolean = false
 
     private class ChLayout(
         val chapter: Int,
@@ -123,10 +124,11 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         val colsPerPage: Int,
         val marginLeftPx: Int,
         val marginTopPx: Int,
-        val marginBottomPx: Int
+        val marginBottomPx: Int,
+        val verticalPages: List<VerticalTextLayoutEngine.VerticalPage>? = null
     ) {
         val colCount get() = colStarts.size - 1
-        val pageCount get() = max(1, (colCount + colsPerPage - 1) / colsPerPage)
+        val pageCount get() = verticalPages?.size?.coerceAtLeast(1) ?: max(1, (colCount + colsPerPage - 1) / colsPerPage)
     }
 
     @Volatile private var cache: ChLayout? = null
@@ -253,6 +255,26 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             return ChLayout(chapter, dummy, sl, intArrayOf(0, 1), 1, activeMarginLeft, activeMarginTop, activeMarginBottom)
         }
 
+        if (verticalTextEnabled) {
+            val rawTxt = c.chapterText(chapter)
+            val effectiveLineHeight = if (t.useDocumentDefaults) doc.lineHeight else t.lineHeight
+            val dens = vp.dpi / 160f
+            val paraGapPx = if (t.useDocumentDefaults) (doc.paragraphSpacingDp * dens) else t.paragraphSpacingPx.toFloat()
+            val fullW = (vp.widthPx - activeMarginLeft * 2).coerceAtLeast(60).toFloat()
+            val vPages = VerticalTextLayoutEngine.paginate(
+                rawText = rawTxt,
+                charSize = paint.textSize,
+                lineHeightMult = effectiveLineHeight,
+                contentLeft = activeMarginLeft.toFloat(),
+                contentTop = activeMarginTop.toFloat(),
+                contentWidth = fullW,
+                contentHeight = textH.toFloat(),
+                paraGapPx = paraGapPx
+            )
+            val dummySl = StaticLayout.Builder.obtain("", 0, 0, paint, colW).build()
+            return ChLayout(chapter, rawTxt, dummySl, intArrayOf(0, 1), 1, activeMarginLeft, activeMarginTop, activeMarginBottom, vPages)
+        }
+
         val rawSpanned = c.chapterSpanned(chapter)
         // Always copy into a fresh SpannableStringBuilder so container caches (e.g. HtmlContainer) are never mutated in-place
         val sb = SpannableStringBuilder(rawSpanned)
@@ -377,6 +399,20 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         chapterExactMeasured = BooleanArray(chapters.size) { false }
     }
 
+    /** Returns normalized [0f..1f] start positions of each chapter for scrubber tick marks. */
+    fun chapterStartFractions(): FloatArray {
+        val counts = chapterPageCounts
+        if (counts.size <= 1) return FloatArray(0)
+        val total = counts.sum().coerceAtLeast(1).toFloat()
+        val out = FloatArray(counts.size)
+        var acc = 0
+        for (i in counts.indices) {
+            out[i] = (acc / total).coerceIn(0f, 1f)
+            acc += counts[i]
+        }
+        return out
+    }
+
     /**
      * Incrementally measures one unmeasured chapter per background step AFTER the current page
      * and its neighbor pages have already been rendered, so user interactions and relayouts are never blocked.
@@ -450,6 +486,19 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
             return
         }
         val lay = layoutOf(ref.chapter)
+        val vPages = lay.verticalPages
+        if (vPages != null) {
+            val vp = viewport
+            val t = typography
+            val doc = container?.documentStyle ?: DocumentStyle()
+            val vPage = vPages[ref.page.coerceIn(0, (vPages.size - 1).coerceAtLeast(0))]
+            val paint = if (t != null && vp != null) buildPaint(t, vp, doc) else lay.sl.paint
+            val c = Canvas(bmp)
+            VerticalTextLayoutEngine.renderPage(c, vPage, paint, bgColor, fgColor)
+            c.setBitmap(null)
+            if (bmp.width > 0 && bmp.height > 0) bmp.setPixel(0, 0, bmp.getPixel(0, 0))
+            return
+        }
         bmp.eraseColor(bgColor)
         val c = Canvas(bmp)
         for (k in 0 until lay.colsPerPage) {
@@ -990,6 +1039,9 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
     // ---- navigation helpers ---------------------------------------------------------------
 
     private fun pageStartChar(lay: ChLayout, page: Int): Int {
+        lay.verticalPages?.let { vp ->
+            return vp.getOrNull(page.coerceIn(0, (vp.size - 1).coerceAtLeast(0)))?.startOffset ?: 0
+        }
         val colIdx = page * lay.colsPerPage
         return if (colIdx >= lay.colCount) 0 else lay.sl.getLineStart(lay.colStarts[colIdx])
     }
@@ -1299,7 +1351,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
     private fun offsetAt(x: Int, y: Int): Pair<ChLayout, Int>? {
         if (isImageBased) return null
         val lay = cache ?: return null
-        if (lay.chapter != cur.chapter) return null
+        if (lay.chapter != cur.chapter || lay.verticalPages != null) return null
         val sl = lay.sl
         val fontPx = sl.paint.textSize
         for (k in 0 until lay.colsPerPage) {
@@ -1408,7 +1460,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
     override fun imageBitmapAt(xPx: Int, yPx: Int): Bitmap? {
         if (isImageBased) return currentPageBitmapCopy()
         val lay = cache ?: return null
-        if (lay.chapter != cur.chapter) return null
+        if (lay.chapter != cur.chapter || lay.verticalPages != null) return null
         val sl = lay.sl
         val sp = lay.text as? android.text.Spanned ?: return null
         val slopPx = ((viewport?.dpi ?: 160) / 160f * 18f).coerceAtLeast(16f)
@@ -1565,6 +1617,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         }
         val lay = cache ?: return null
         if (lay.chapter != cur.chapter) return null
+        if (lay.verticalPages != null) return null
         val sl = lay.sl
         val text = lay.text
         if (text.isEmpty()) return null
@@ -1655,6 +1708,7 @@ class PagingEngineImpl(private val pool: BitmapPoolImpl) : PagingEngine {
         val lay = cache ?: return null
         if (lay.chapter != cur.chapter || range.chapterIndex != lay.chapter) return null
         val sl = lay.sl
+        if (lay.verticalPages != null) return null
         val maxLen = lay.text.length
         val s = min(range.startChar.toInt(), range.endChar.toInt()).coerceIn(0, maxLen)
         val e = max(range.startChar.toInt(), range.endChar.toInt()).coerceIn(s, maxLen)

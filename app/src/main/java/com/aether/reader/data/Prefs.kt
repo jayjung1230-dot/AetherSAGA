@@ -80,6 +80,7 @@ class Prefs(ctx: Context) {
             lang == "fr" -> "fr"
             lang == "it" -> "it"
             lang == "ja" -> "ja"
+            lang == "pt" -> "pt"
             lang == "zh" -> if (country in setOf("TW", "HK", "MO") || sysLocale.script.equals("Hant", ignoreCase = true)) "zh-TW" else "zh-CN"
             else -> "ko" // Korean top-priority default
         }
@@ -611,4 +612,25 @@ class Prefs(ctx: Context) {
     var gdriveSyncDisplayName by str("gdriveSyncDisplayName_v1", "")
     var gdriveAutoSaveMinutes by int("gdriveAutoSaveMinutes_v1", 0) // 0 = off, 5, 10, 15, 30
     var gdriveLastSavedAt by long("gdriveLastSavedAt_v1", 0L)
+
+    // ── Watch Folder Auto-Scan ──
+    var watchFolderPath by str("watchFolderPath_v1", "")
+
+    // ── Per-Book Rating (1..5), One-Line Review & Vertical Text (Tategaki) ──
+    private fun bookPrefHash(path: String): String = Integer.toHexString(path.trim().hashCode())
+
+    fun getBookRating(path: String): Int = sp.getInt("bk_rating_${bookPrefHash(path)}", 0).coerceIn(0, 5)
+    fun setBookRating(path: String, rating: Int) {
+        sp.edit().putInt("bk_rating_${bookPrefHash(path)}", rating.coerceIn(0, 5)).apply()
+    }
+
+    fun getBookReview(path: String): String = sp.getString("bk_review_${bookPrefHash(path)}", "") ?: ""
+    fun setBookReview(path: String, review: String) {
+        sp.edit().putString("bk_review_${bookPrefHash(path)}", review.trim()).apply()
+    }
+
+    fun isBookVerticalText(path: String): Boolean = sp.getBoolean("bk_vert_${bookPrefHash(path)}", false)
+    fun setBookVerticalText(path: String, enabled: Boolean) {
+        sp.edit().putBoolean("bk_vert_${bookPrefHash(path)}", enabled).apply()
+    }
 }

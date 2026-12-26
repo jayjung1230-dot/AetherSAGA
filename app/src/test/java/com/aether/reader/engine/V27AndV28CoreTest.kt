@@ -305,7 +305,7 @@ class V27AndV28CoreTest {
     fun testNineLanguageI18nOrderAndAssets() {
         val codes = com.aether.reader.data.L10n.SUPPORTED_LANGUAGES.map { it.code }
         assertEquals(
-            listOf("ko", "de", "en", "es", "fr", "it", "ja", "zh-CN", "zh-TW"),
+            listOf("ko", "de", "en", "es", "fr", "it", "ja", "pt", "zh-CN", "zh-TW"),
             codes
         )
 
@@ -315,8 +315,8 @@ class V27AndV28CoreTest {
         ).firstOrNull { it.isDirectory }
         assertNotNull("assets directory should exist", assetsRoot)
 
-        // Verify all 7 JSON i18n packs exist and contain core keys
-        val jsonLangs = listOf("de", "es", "fr", "it", "ja", "zh-CN", "zh-TW")
+        // Verify all 8 JSON i18n packs exist and contain core keys
+        val jsonLangs = listOf("de", "es", "fr", "it", "ja", "pt", "zh-CN", "zh-TW")
         for (lang in jsonLangs) {
             val f = java.io.File(assetsRoot!!, "i18n/$lang.json")
             assertTrue("Missing i18n pack: ${f.path}", f.exists() && f.length() > 10_000L)
@@ -364,5 +364,80 @@ class V27AndV28CoreTest {
         // Reset to Korean default
         com.aether.reader.data.L10n.setDictionaryForTest("ko", emptyMap())
         assertEquals("설정", com.aether.reader.data.L10n.t("설정", "Settings"))
+    }
+
+    @Test
+    fun testFb2VerticalTextVocabAndReviewModules() {
+        // 1. FB2 container pure-JVM streaming parse
+        val fb2Xml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <FictionBook xmlns="http://www.gribuser.ru/xml/fictionbook/2.0">
+              <description><title-info>
+                <book-title>Crime and Punishment</book-title>
+                <author><first-name>Fyodor</first-name><last-name>Dostoevsky</last-name></author>
+              </title-info></description>
+              <body>
+                <section><title><p>Part I</p></title><p>On an exceptionally hot evening early in July.</p></section>
+                <section><title><p>Part II</p></title><p>Second chapter text.</p></section>
+              </body>
+              <body name="notes">
+                <section id="n1"><p>Translator footnote.</p></section>
+              </body>
+            </FictionBook>
+        """.trimIndent().toByteArray(Charsets.UTF_8)
+        val parsed = Fb2Container.parseFromStream(java.io.ByteArrayInputStream(fb2Xml), "Fallback")
+        assertEquals("Crime and Punishment", parsed.title)
+        assertEquals("Fyodor Dostoevsky", parsed.author)
+        assertEquals(2, parsed.chapters.size)
+        assertEquals("Part I", parsed.chapters[0].title)
+        assertTrue(parsed.chapterTexts[0].contains("exceptionally hot evening"))
+        assertEquals("Translator footnote.", parsed.footnotes["n1"])
+
+        // 2. Vertical Text (Tategaki) pagination & glyph classification
+        val vPages = VerticalTextLayoutEngine.paginate(
+            rawText = "「吾輩は猫である。」名前はまだ無い。25歳。\n次の段落です。",
+            charSize = 24f,
+            lineHeightMult = 1.6f,
+            contentLeft = 20f,
+            contentTop = 20f,
+            contentWidth = 400f,
+            contentHeight = 600f
+        )
+        assertTrue("Vertical pagination must produce >= 1 page", vPages.isNotEmpty())
+        assertTrue("Opening corner bracket must rotate 90 deg", vPages[0].cells.any { it.text == "「" && it.rotate90 })
+        assertTrue("Ideographic period must shift top-right", vPages[0].cells.any { it.text == "。" && it.shiftTopRight })
+        assertTrue("2-digit number must render upright Tate-Chu-Yoko", vPages[0].cells.any { it.text == "25" && !it.rotate90 })
+
+        // 3. Vocabulary Anki TSV builder
+        val tsv = com.aether.reader.features.vocab.VocabularyManager.buildAnkiTsv(
+            listOf(
+                com.aether.reader.features.vocab.VocabularyManager.VocabEntry(
+                    word = "serendipity",
+                    definition = "fortunate discovery",
+                    contextQuote = "A moment of serendipity.",
+                    bookTitle = "Essays"
+                )
+            )
+        )
+        assertTrue(tsv.startsWith("serendipity\t"))
+        assertTrue(tsv.contains("fortunate discovery"))
+        assertTrue(tsv.trimEnd().endsWith("\taether_saga"))
+
+        // 4. Book Rating stars & Markdown YAML frontmatter
+        assertEquals("★★★★☆", com.aether.reader.features.library.BookReviewDialog.formatStars(4))
+        val md = com.aether.reader.features.share.MarkdownNoteExporter.buildMarkdown(
+            highlights = listOf(
+                com.aether.reader.data.HighlightEntity(
+                    bookPath = "/tmp/a.epub", kind = 0, chapter = 0, startChar = 0, endChar = 5,
+                    quote = "Hello", note = "Great", style = 0, colorTag = 0, progress = 0.5f,
+                    chapterTitle = "Ch 1", createdAt = 1700000000000L,
+                    bookTitle = "Dune", bookAuthor = "Frank Herbert"
+                )
+            ),
+            bookRating = 5,
+            bookReview = "Masterpiece"
+        )
+        assertTrue(md.contains("rating: \"5/5\""))
+        assertTrue(md.contains("review: \"Masterpiece\""))
     }
 }

@@ -1037,6 +1037,9 @@ class LibraryActivity : Activity() {
         val optOpen = L10n.t("도서 열기 (진행률 $pct%)", "Open Book ($pct%)")
         val optShelf = L10n.t("📁 책장 이동 / 변경 (현재: $shelfDesc)", "📁 Move / Change Shelf (Current: $shelfDesc)")
         val optEditMeta = L10n.t("✏ 도서 정보 편집 (제목·저자·표지)", "✏ Edit Book Info (Title·Author·Cover)")
+        val curRating = app.prefs.getBookRating(b.path)
+        val ratingSuffix = if (curRating > 0) " (${com.aether.reader.features.library.BookReviewDialog.formatStars(curRating)})" else ""
+        val optReview = L10n.t("⭐ 별점 및 한줄평$ratingSuffix", "⭐ Book Rating & Review$ratingSuffix")
         val optTags = L10n.t("🏷 도서 태그 편집", "🏷 Edit Book Tags")
         val optEmail = L10n.t("✉ 이메일로 도서 파일 전송", "✉ Send Book File via Email")
         val optZip = L10n.t("📦 하이라이트 압축파일(ZIP) 이메일 전송", "📦 Export Highlights (ZIP) via Email")
@@ -1047,7 +1050,7 @@ class LibraryActivity : Activity() {
         val optDelete = L10n.t("책장에서 제거", "Remove from Library")
         val optCancel = L10n.t("취소", "Cancel")
 
-        val menuOptions = mutableListOf(optOpen, optShelf, optEditMeta, optTags, optEmail, optZip, optShare, optMulti, optComplete, optReset, optDelete, optCancel)
+        val menuOptions = mutableListOf(optOpen, optShelf, optEditMeta, optReview, optTags, optEmail, optZip, optShare, optMulti, optComplete, optReset, optDelete, optCancel)
 
         listDialog(b.title, menuOptions) { i ->
             val opt = menuOptions[i]
@@ -1065,6 +1068,12 @@ class LibraryActivity : Activity() {
                         thumbCache.evictAll()
                         updateList()
                     }
+                )
+                optReview -> com.aether.reader.features.library.BookReviewDialog.show(
+                    activity = this,
+                    prefs = app.prefs,
+                    book = b,
+                    onSaved = { updateList() }
                 )
                 optTags -> com.aether.reader.features.library.LibraryOrganizerDialog.showTagEditorDialog(
                     activity = this,
@@ -2469,7 +2478,19 @@ class LibraryActivity : Activity() {
                 showEmailHighlightsZipDialog(app, L10n.t("AetherSAGA 전체 도서", "AetherSAGA All Books"), L10n.t("통합 독서 보관함", "Unified Highlights Archive"), allHl, onBack = { settingsMenu() })
             }
         }
+        val vocabBtn = pillButton(L10n.t("📝 단어장 열기 (Anki .tsv 내보내기)", "📝 Vocabulary Builder"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            com.aether.reader.features.vocab.VocabularyManager.showDialog(this, scope, onBack = { settingsMenu() })
+        }
+        val watchScanBtn = pillButton(L10n.t("📂 지정 폴더 원탭 스캔 (Watch Folder)", "📂 Scan Watch Folder"), inkCol, btnBg, btnBorder) {
+            dlg.dismiss()
+            showWatchFolderScanDialog()
+        }
         dataCard.addView(viewAllHlBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dataCard.addView(makeDivider())
+        dataCard.addView(vocabBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
+        dataCard.addView(makeDivider())
+        dataCard.addView(watchScanBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         dataCard.addView(makeDivider())
         dataCard.addView(mainShareNotesBtn, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT))
         dataCard.addView(makeDivider())
@@ -2534,6 +2555,50 @@ class LibraryActivity : Activity() {
             .setView(scroll)
             .create()
         dlg.showWithOptimalWidth(this, enforceBalancedMargins = true)
+    }
+
+    private fun showWatchFolderScanDialog() {
+        val candidates = com.aether.reader.features.library.WatchFolderScanner.defaultCandidateFolders().toMutableList()
+        val savedPath = app.prefs.watchFolderPath
+        if (savedPath.isNotBlank()) {
+            val savedFile = File(savedPath)
+            if (savedFile.exists() && savedFile.isDirectory && candidates.none { it.absolutePath == savedFile.absolutePath }) {
+                candidates.add(0, savedFile)
+            }
+        }
+        if (candidates.isEmpty()) {
+            toast(L10n.t("스캔 가능한 저장소 폴더를 찾을 수 없습니다.", "No readable storage folders found."))
+            return
+        }
+        val labels = candidates.map { f ->
+            val mark = if (f.absolutePath == savedPath) "✓ " else ""
+            "$mark📂 ${f.name} (${f.absolutePath})"
+        }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle(L10n.t("📂 스캔할 폴더 선택 (Watch Folder)", "Select Watch Folder"))
+            .setItems(labels) { d, which ->
+                d.dismiss()
+                val target = candidates[which].absolutePath
+                app.prefs.watchFolderPath = target
+                toast(L10n.t("폴더를 스캔하는 중입니다...", "Scanning folder..."))
+                scope.launch {
+                    val report = com.aether.reader.features.library.WatchFolderScanner.scanAndImport(
+                        context = this@LibraryActivity,
+                        db = app.db,
+                        covers = app.covers,
+                        folderPath = target
+                    )
+                    updateList()
+                    toast(
+                        L10n.t(
+                            "스캔 완료: 새 도서 ${report.importedCount}권 추가 (중복 ${report.duplicateCount}권)",
+                            "Scan done: +${report.importedCount} new (${report.duplicateCount} duplicates)"
+                        )
+                    )
+                }
+            }
+            .create()
+            .showWithOptimalWidth(this, onBack = { settingsMenu() })
     }
 
     private fun showReleaseNotesDialog(onBack: (() -> Unit)? = null) {
