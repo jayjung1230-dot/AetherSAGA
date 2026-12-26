@@ -1,7 +1,7 @@
 # Aether SAGA (에테르 사가) - 기능 명세 및 법적·마켓 컴플라이언스 분석서 (FUNCTION.md)
 
 > **앱 버전:** `Ver. 2.9` (공식 릴리즈) | **문서 버전:** v2.9  
-> **기준 일자:** 2026년 12월 21일  
+> **기준 일자:** 2026년 12월 27일  
 > **대상 애플리케이션:** Aether SAGA (*journeys through endless stories*)  
 > **관련 문서:** [RELEASE_NOTES.md](./RELEASE_NOTES.md), [README.md](./README.md), [ARCHITECTURE.md](./ARCHITECTURE.md)  
 > **작성 목적:** 안드로이드 앱 마켓 및 글로벌 앱 마켓 출시 전 법적 리스크 사전 점검, 타사 전자책 앱과의 복제/표절 논쟁(Copycat Dispute) 원천 차단, 특허권·상표권·저작권 및 오픈소스 라이선스 클리어런스(Clearance) 확보를 위한 종합 기술 분석 보고서.
@@ -59,7 +59,7 @@
    - 3.27. 하이라이트 영구 보관 & ZIP 압축 패키징 이메일 전송 시스템 (Highlight Preservation & ZIP Email Export)
    - 3.28. LCD/OLED 전용 SNS 독서 카드 공유 및 스토어 라우팅 시스템 (LCD/OLED Exclusive SNS Sharing System)
    - 3.29. 팝업 대화상자 계층 UI, 은은한 배경 딤 및 상시 스크롤바 시스템 (Popup UI Hierarchy, Dimming & Universal Scrollbar)
-   - 3.30. 동적 9개국어 글로벌 로컬라이제이션 (한국어 최우선 기본 + 알파벳순 8개국어) 및 9개국어 도해 공식 가이드 (`L10n.kt`, `assets/i18n/`)
+   - 3.30. 동적 10개국어 글로벌 로컬라이제이션 (한국어 최우선 기본 + 알파벳순 9개국어, 포르투갈어 포함) 및 10개국어 도해 공식 가이드 (`L10n.kt`, `assets/i18n/`)
    - 3.31. 도서 정보 및 독서 노트 공유 통합 창 & 인스타그램 스토리 오토핏 (Unified Share & Story Auto-Fit Engine)
    - 3.32. 도서 하이라이트 ZIP 압축파일 도서 메타데이터 통합 (Rich Metadata Highlight ZIP Export)
    - 3.33. 공식 기본 전자책 《Aether SAGA 사용 설명서》(EPUB) 번들링 및 자동 시딩 (Bundled Official User Guide & Auto-Seeding)
@@ -80,7 +80,13 @@
    - 3.48. 도서 메타데이터(제목·저자·표지) 직접 편집기 (`BookMetadataEditorDialog`) & 하이라이트 보관함 실시간 검색
    - 3.49. EPUB 코드 블록/인용문 스타일링 (`CodeBlockSpan`/`BookQuoteSpan`) & 무의존성 PDF 텍스트 레이어 검색/복사 (`PdfTextExtractor`)
    - 3.50. USB-C DAC 이어폰 TTS, 포그라운드 인라인 리모콘 (`MediaButtonSessionHelper`) & 엄선된 오프라인 음성 선택기
-   - 3.51. 구글 드라이브 SAF 클라우드 동기화 강화 (`GoogleDriveSyncHelper`) & 9개국어 글로벌 UI/도해 가이드 (`L10n.kt`)
+   - 3.51. 구글 드라이브 SAF 클라우드 동기화 강화 (`GoogleDriveSyncHelper`) & 10개국어 글로벌 UI/도해 가이드 (`L10n.kt`)
+   - 3.52. TTS 시간 기반 취침 타이머 (`TtsSleepTimer`, 15~60분 + 화면/WakeLock 안전 해제)
+   - 3.53. 지정 폴더 원탭 자동 스캔 (`WatchFolderScanner`, Android 11+ 저장소 권한 가드)
+   - 3.54. 완독 별점(1~5★) 및 한줄평 (`BookReviewDialog`, 서재 배지·구글 드라이브 동기화·Markdown YAML 연동)
+   - 3.55. 하단 진행 슬라이더 챕터 눈금 (`ChapterTickSeekBar`, 순수 Canvas 렌더링)
+   - 3.56. 원서 단어장 & Anki `.tsv` 내보내기 (`VocabularyManager`, StarDict 사전 직통 연동)
+   - 3.57. 무의존성 `FB2`/`.fb2.zip` 컨테이너 (`Fb2Container`) & 세로쓰기 엔진 (`VerticalTextLayoutEngine`, 縦書き/縱排 + RTL 넘김)
 4. [특허권(Patent) 침해 여부 분석](#4-특허권patent-침해-여부-분석)
 5. [상표권(Trademark) 및 부정경쟁방지법 검토](#5-상표권trademark-및-부정경쟁방지법-검토)
 6. [타사 앱 복제 논쟁(Copycat Dispute) 회피 근거](#6-타사-앱-복제-논쟁copycat-dispute-회피-근거)
